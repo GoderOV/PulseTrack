@@ -13,6 +13,7 @@ import 'screens/habits_screen.dart';
 import 'screens/sleep_screen.dart';
 import 'screens/workouts_screen.dart';
 import 'services/notification_service.dart';
+import 'services/offline_integrations.dart';
 import 'theme/app_theme.dart';
 import 'widgets/pin_gate.dart';
 
@@ -185,6 +186,41 @@ class _AppShellState extends State<AppShell> {
     if (mounted) {
       setState(() => _refreshCounter++);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Данные восстановлены из бэкапа!')));
+    }
+  }
+
+  Future<void> _exportObsidian() async {
+    final dirPath = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Выберите папку в Obsidian Vault');
+    if (dirPath == null) return;
+    final savedPath = await OfflineIntegrations.exportTodayToObsidian(dirPath);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Заметка сохранена: $savedPath')));
+    }
+  }
+
+  Future<void> _exportIcs() async {
+    final ics = await OfflineIntegrations.exportCalendarToIcs();
+    final path = await FilePicker.platform.saveFile(
+      dialogTitle: 'Экспорт календаря (.ics)',
+      fileName: 'pulsetrack-calendar.ics',
+    );
+    if (path != null) {
+      await File(path).writeAsString(ics);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Календарь .ics сохранён!')));
+      }
+    }
+  }
+
+  Future<void> _importIcs() async {
+    final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['ics']);
+    final filePath = res?.files.single.path;
+    if (filePath == null) return;
+    final content = await File(filePath).readAsString();
+    final count = await OfflineIntegrations.importCalendarFromIcs(content);
+    if (mounted) {
+      setState(() => _refreshCounter++);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Импортировано событий: $count')));
     }
   }
 
@@ -502,6 +538,9 @@ class _AppShellState extends State<AppShell> {
                       if (v == 'accent') _openAccentPicker();
                       if (v == 'notif') _openNotificationSettings();
                       if (v == 'pin') _openPinSettings();
+                      if (v == 'obsidian') _exportObsidian();
+                      if (v == 'export_ics') _exportIcs();
+                      if (v == 'import_ics') _importIcs();
                       if (v == 'export') _exportBackup();
                       if (v == 'import') _importBackup();
                     },
@@ -509,6 +548,11 @@ class _AppShellState extends State<AppShell> {
                       PopupMenuItem(value: 'accent', child: Text('Акцентный цвет (тема)')),
                       PopupMenuItem(value: 'notif', child: Text('Уведомления и мотивация')),
                       PopupMenuItem(value: 'pin', child: Text('Настройка PIN-кода')),
+                      PopupMenuDivider(),
+                      PopupMenuItem(value: 'obsidian', child: Text('Экспорт в Obsidian (.md)')),
+                      PopupMenuItem(value: 'export_ics', child: Text('Экспорт календаря (.ics)')),
+                      PopupMenuItem(value: 'import_ics', child: Text('Импорт календаря (.ics)')),
+                      PopupMenuDivider(),
                       PopupMenuItem(value: 'export', child: Text('Экспорт бэкапа (JSON)')),
                       PopupMenuItem(value: 'import', child: Text('Импорт бэкапа (JSON)')),
                     ],
