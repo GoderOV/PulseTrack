@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 
 enum CalendarViewMode { day, week, month }
 
+/// 1:1 port of the 2-column split Calendar screen (68% Month Grid / 32% Day Panel) from @10019.8 Reel.
 class CalendarScreen extends StatefulWidget {
   final int year;
   final int month;
@@ -32,6 +33,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
   bool _loading = true;
 
   static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  static const _monthsGen = [
+    'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
+  ];
 
   @override
   void initState() {
@@ -57,8 +62,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Future<void> _loadAll() async {
     setState(() => _loading = true);
     final sleepYear = await _db.getSleepForYear(widget.year);
-
-    // Load tasks for all days of the current month (and surrounding week days)
     final daysInMonth = DateTime(widget.year, widget.month + 1, 0).day;
     final tasksMap = <String, List<CalendarTask>>{};
     for (int d = 1; d <= daysInMonth; d++) {
@@ -66,15 +69,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
       final list = await _db.getTasksForDate(key);
       if (list.isNotEmpty) tasksMap[key] = list;
     }
-
     final selKey = _keyOf(_selectedDate);
     if (!tasksMap.containsKey(selKey)) {
       tasksMap[selKey] = await _db.getTasksForDate(selKey);
     }
-
     final water = await _db.getWaterForDate(selKey);
     final nutrition = await _db.getNutritionForDate(selKey);
-
     if (!mounted) return;
     setState(() {
       _sleepYear = sleepYear;
@@ -122,173 +122,221 @@ class _CalendarScreenState extends State<CalendarScreen> {
       carbs: int.tryParse(_carbCtrl.text.trim()) ?? 0,
     ));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Питание (КБЖУ) сохранено')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('КБЖУ сохранено')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-
+    final c = PlannerColors.of(context);
     final selKey = _keyOf(_selectedDate);
     final nowKey = _keyOf(DateTime.now());
     final selectedTasks = _tasksByDate[selKey] ?? [];
+    final narrow = MediaQuery.of(context).size.width < 920;
 
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          decoration: AppColors.glassCard(),
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final leftCalendarCard = Container(
+      decoration: c.card(),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 10,
-                children: [
-                  const Text('Календарь и планировщик', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                  SegmentedButton<CalendarViewMode>(
-                    segments: const [
-                      ButtonSegment(value: CalendarViewMode.day, label: Text('День')),
-                      ButtonSegment(value: CalendarViewMode.week, label: Text('Неделя')),
-                      ButtonSegment(value: CalendarViewMode.month, label: Text('Месяц')),
-                    ],
-                    selected: {_viewMode},
-                    onSelectionChanged: (s) => setState(() => _viewMode = s.first),
-                  ),
+              Text('Календарь', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink)),
+              SegmentedButton<CalendarViewMode>(
+                segments: const [
+                  ButtonSegment(value: CalendarViewMode.day, label: Text('День')),
+                  ButtonSegment(value: CalendarViewMode.week, label: Text('Неделя')),
+                  ButtonSegment(value: CalendarViewMode.month, label: Text('Месяц')),
                 ],
+                selected: {_viewMode},
+                onSelectionChanged: (s) => setState(() => _viewMode = s.first),
               ),
-              const SizedBox(height: 14),
-              if (_viewMode == CalendarViewMode.month) _buildMonthGrid(selKey, nowKey),
-              if (_viewMode == CalendarViewMode.week) _buildWeekColumns(selKey, nowKey),
-              if (_viewMode == CalendarViewMode.day)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left),
-                        onPressed: () => _selectDay(_selectedDate.subtract(const Duration(days: 1))),
-                      ),
-                      Text(
-                        '$selKey (${_weekdays[(_selectedDate.weekday - 1) % 7]})',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.accentPeach),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.chevron_right),
-                        onPressed: () => _selectDay(_selectedDate.add(const Duration(days: 1))),
-                      ),
-                    ],
-                  ),
-                ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 14),
+          if (_viewMode == CalendarViewMode.month) _buildMonthGrid(c, selKey, nowKey),
+          if (_viewMode == CalendarViewMode.week) _buildWeekColumns(c, selKey, nowKey),
+          if (_viewMode == CalendarViewMode.day)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(icon: Icon(Icons.chevron_left, color: c.ink), onPressed: () => _selectDay(_selectedDate.subtract(const Duration(days: 1)))),
+                  Text(
+                    '${_selectedDate.day} ${_monthsGen[_selectedDate.month - 1]} (${_weekdays[(_selectedDate.weekday - 1) % 7]})',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: c.ink),
+                  ),
+                  IconButton(icon: Icon(Icons.chevron_right, color: c.ink), onPressed: () => _selectDay(_selectedDate.add(const Duration(days: 1)))),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
 
-        // Selected Day Inspector (Notion/Todoist style)
-        Container(
-          decoration: AppColors.glassCard(highlight: true),
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final rightDayPanel = Container(
+      decoration: c.card(),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  Text('План дня: $selKey', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  Wrap(
-                    spacing: 8,
+              Text(
+                '${_selectedDate.day} ${_monthsGen[_selectedDate.month - 1]}',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: c.ink),
+              ),
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(color: c.pillBg, shape: BoxShape.circle),
+                child: Icon(Icons.add, size: 15, color: c.pillFg),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(99)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(width: 7, height: 7, decoration: BoxDecoration(color: _sleepYear[selKey]?.color ?? c.muted, shape: BoxShape.circle)),
+                    const SizedBox(width: 6),
+                    Text(_sleepYear[selKey]?.subtitle ?? 'Сон: —', style: TextStyle(fontSize: 11.5, color: c.ink)),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(99)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.water_drop, size: 12, color: PlannerColors.sky),
+                    const SizedBox(width: 4),
+                    Text('$_waterMl мл', style: TextStyle(fontSize: 11.5, color: c.ink)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('Задачи', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.muted)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _taskCtrl,
+                  onSubmitted: (_) => _addTask(),
+                  style: TextStyle(fontSize: 13, color: c.ink),
+                  decoration: const InputDecoration(hintText: 'Новое дело...', isDense: true),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: _addTask, child: const Text('+')),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (selectedTasks.isEmpty)
+            Text('Свободный день — задач нет', style: TextStyle(fontSize: 12.5, color: c.muted))
+          else
+            ...selectedTasks.map((t) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
                     children: [
-                      Chip(
-                        avatar: Icon(Icons.bedtime, size: 15, color: _sleepYear[selKey]?.color ?? AppColors.textSecondary),
-                        label: Text('Сон: ${_sleepYear[selKey]?.subtitle ?? 'не отмечен'}', style: const TextStyle(fontSize: 12)),
-                      ),
-                      Chip(
-                        avatar: const Icon(Icons.water_drop, size: 15, color: AppColors.accentPeach),
-                        label: Text('Вода: $_waterMl мл', style: const TextStyle(fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _taskCtrl,
-                      onSubmitted: (_) => _addTask(),
-                      decoration: const InputDecoration(hintText: 'Добавить задачу, тренировку или событие на день...'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  FilledButton(onPressed: _addTask, child: const Text('Добавить')),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (selectedTasks.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 6),
-                  child: Text('На этот день задач нет.', style: TextStyle(color: AppColors.textSecondary)),
-                )
-              else
-                ...selectedTasks.map((t) => CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: t.isDone,
-                      title: Text(
-                        t.title,
-                        style: TextStyle(
-                          decoration: t.isDone ? TextDecoration.lineThrough : null,
-                          color: t.isDone ? AppColors.textSecondary : AppColors.textPrimary,
+                      GestureDetector(
+                        onTap: () async {
+                          await _db.toggleCalendarTask(t.id!, !t.isDone);
+                          await _selectDay(_selectedDate);
+                        },
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: t.isDone ? PlannerColors.olive : Colors.transparent,
+                            border: Border.all(color: t.isDone ? PlannerColors.olive : PlannerColors.coral, width: 1.6),
+                          ),
+                          child: t.isDone ? const Icon(Icons.check, size: 11, color: Colors.white) : null,
                         ),
                       ),
-                      secondary: IconButton(
-                        icon: const Icon(Icons.close, size: 16, color: AppColors.textSecondary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          t.title,
+                          style: TextStyle(
+                            fontSize: 13,
+                            decoration: t.isDone ? TextDecoration.lineThrough : null,
+                            color: t.isDone ? c.muted : c.ink,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.close, size: 15, color: c.muted),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
                         onPressed: () async {
                           await _db.deleteCalendarTask(t.id!);
                           await _selectDay(_selectedDate);
                         },
                       ),
-                      onChanged: (v) async {
-                        await _db.toggleCalendarTask(t.id!, v ?? false);
-                        await _selectDay(_selectedDate);
-                      },
-                    )),
-              const Divider(height: 24),
-              const Text('Питание за день (опционально: Ккал и БЖУ)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(width: 95, child: TextField(controller: _kcalCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ккал'))),
-                  SizedBox(width: 88, child: TextField(controller: _protCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Белки (г)'))),
-                  SizedBox(width: 88, child: TextField(controller: _fatCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Жиры (г)'))),
-                  SizedBox(width: 92, child: TextField(controller: _carbCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Углев. (г)'))),
-                  OutlinedButton(onPressed: _saveNutrition, child: const Text('Сохранить КБЖУ')),
-                ],
-              ),
+                    ],
+                  ),
+                )),
+          const Divider(height: 28),
+          Text('Питание (КБЖУ)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.muted)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              SizedBox(width: 78, child: TextField(controller: _kcalCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ккал', isDense: true))),
+              SizedBox(width: 68, child: TextField(controller: _protCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Б (г)', isDense: true))),
+              SizedBox(width: 68, child: TextField(controller: _fatCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ж (г)', isDense: true))),
+              SizedBox(width: 68, child: TextField(controller: _carbCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'У (г)', isDense: true))),
             ],
           ),
-        ),
-      ],
+          const SizedBox(height: 10),
+          SizedBox(width: double.infinity, child: OutlinedButton(onPressed: _saveNutrition, child: const Text('Сохранить КБЖУ'))),
+        ],
+      ),
     );
 
-    if (widget.embedded) return content;
-    return ListView(padding: const EdgeInsets.all(20), children: [content]);
+    final body = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1180),
+        child: narrow
+            ? Column(children: [leftCalendarCard, const SizedBox(height: 14), rightDayPanel])
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 68, child: leftCalendarCard),
+                  const SizedBox(width: 14),
+                  Expanded(flex: 32, child: rightDayPanel),
+                ],
+              ),
+      ),
+    );
+
+    if (widget.embedded) return body;
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 90), children: [body]);
   }
 
-  Widget _buildMonthGrid(String selKey, String nowKey) {
+  Widget _buildMonthGrid(PlannerColors c, String selKey, String nowKey) {
     final firstDay = DateTime(widget.year, widget.month, 1);
     final daysInMonth = DateTime(widget.year, widget.month + 1, 0).day;
     final leadingEmpty = (firstDay.weekday - 1) % 7;
@@ -297,7 +345,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       children: [
         Row(
           children: _weekdays
-              .map((d) => Expanded(child: Center(child: Text(d, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600)))))
+              .map((d) => Expanded(child: Center(child: Text(d, style: TextStyle(color: c.muted, fontSize: 12, fontWeight: FontWeight.w500)))))
               .toList(),
         ),
         const SizedBox(height: 8),
@@ -327,15 +375,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.accentPeach.withOpacity(0.18)
-                      : AppColors.bgDeep.withOpacity(0.55),
+                  color: isSelected ? c.surfaceAlt : c.bg.withOpacity(0.55),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: isSelected
-                        ? AppColors.accentPeach
-                        : (isToday ? AppColors.accentMint : AppColors.borderMuted.withOpacity(0.35)),
-                    width: isSelected || isToday ? 1.4 : 1.0,
+                    color: isSelected ? c.ink : (isToday ? PlannerColors.coral : c.border),
+                    width: isSelected || isToday ? 1.5 : 1,
                   ),
                 ),
                 child: Column(
@@ -344,16 +388,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          '$day',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: isToday ? AppColors.accentPeach : AppColors.textPrimary,
-                          ),
-                        ),
-                        if (sleepLvl != null)
-                          Container(width: 7, height: 7, decoration: BoxDecoration(color: sleepLvl.color, shape: BoxShape.circle)),
+                        Text('$day', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: isToday ? PlannerColors.coral : c.ink)),
+                        if (sleepLvl != null) Container(width: 6, height: 6, decoration: BoxDecoration(color: sleepLvl.color, shape: BoxShape.circle)),
                       ],
                     ),
                     const SizedBox(height: 3),
@@ -362,7 +398,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           margin: const EdgeInsets.only(bottom: 2),
                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                           decoration: BoxDecoration(
-                            color: t.isDone ? AppColors.bgElevated.withOpacity(0.45) : AppColors.accentEmerald.withOpacity(0.7),
+                            color: t.isDone ? PlannerColors.olive.withOpacity(0.22) : PlannerColors.coral.withOpacity(0.18),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
@@ -371,13 +407,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 9.5,
+                              color: c.ink,
                               decoration: t.isDone ? TextDecoration.lineThrough : null,
-                              color: AppColors.textPrimary,
                             ),
                           ),
                         )),
-                    if (tasks.length > 2)
-                      Text('+${tasks.length - 2}', style: const TextStyle(fontSize: 9, color: AppColors.textSecondary)),
+                    if (tasks.length > 2) Text('+${tasks.length - 2}', style: TextStyle(fontSize: 9, color: c.muted)),
                   ],
                 ),
               ),
@@ -388,98 +423,63 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildWeekColumns(String selKey, String nowKey) {
+  Widget _buildWeekColumns(PlannerColors c, String selKey, String nowKey) {
     final monday = _selectedDate.subtract(Duration(days: (_selectedDate.weekday - 1) % 7));
     final weekDays = List.generate(7, (i) => monday.add(Duration(days: i)));
 
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            TextButton.icon(
-              onPressed: () => _selectDay(_selectedDate.subtract(const Duration(days: 7))),
-              icon: const Icon(Icons.chevron_left, size: 18),
-              label: const Text('Пред. неделя'),
-            ),
-            TextButton(
-              onPressed: () => _selectDay(DateTime.now()),
-              child: const Text('Сегодня'),
-            ),
-            TextButton.icon(
-              onPressed: () => _selectDay(_selectedDate.add(const Duration(days: 7))),
-              icon: const Icon(Icons.chevron_right, size: 18),
-              label: const Text('След. неделя'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 165,
-          child: Row(
-            children: weekDays.map((dt) {
-              final key = _keyOf(dt);
-              final isSelected = key == selKey;
-              final isToday = key == nowKey;
-              final tasks = _tasksByDate[key] ?? [];
-              final sleepLvl = _sleepYear[key];
-
-              return Expanded(
-                child: InkWell(
-                  onTap: () => _selectDay(dt),
+    return SizedBox(
+      height: 220,
+      child: Row(
+        children: weekDays.map((dt) {
+          final key = _keyOf(dt);
+          final isSelected = key == selKey;
+          final tasks = _tasksByDate[key] ?? [];
+          final sleepLvl = _sleepYear[key];
+          return Expanded(
+            child: InkWell(
+              onTap: () => _selectDay(dt),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: isSelected ? c.surfaceAlt : c.bg.withOpacity(0.5),
                   borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: isSelected ? AppColors.accentPeach.withOpacity(0.18) : AppColors.bgDeep.withOpacity(0.55),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected ? AppColors.accentPeach : (isToday ? AppColors.accentMint : AppColors.borderMuted.withOpacity(0.35)),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  border: Border.all(color: isSelected ? c.ink : c.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('${dt.day} ${_weekdays[(dt.weekday - 1) % 7]}',
-                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: isToday ? AppColors.accentPeach : AppColors.textPrimary)),
-                            if (sleepLvl != null)
-                              Container(width: 7, height: 7, decoration: BoxDecoration(color: sleepLvl.color, shape: BoxShape.circle)),
-                          ],
-                        ),
-                        const Divider(height: 10),
-                        Expanded(
-                          child: ListView(
-                            children: tasks
-                                .map((t) => Container(
-                                      margin: const EdgeInsets.only(bottom: 4),
-                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: t.isDone ? AppColors.bgElevated.withOpacity(0.4) : AppColors.accentEmerald.withOpacity(0.75),
-                                        borderRadius: BorderRadius.circular(5),
-                                      ),
-                                      child: Text(
-                                        t.title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(fontSize: 10, decoration: t.isDone ? TextDecoration.lineThrough : null),
-                                      ),
-                                    ))
-                                .toList(),
-                          ),
-                        ),
+                        Text('${dt.day} ${_weekdays[(dt.weekday - 1) % 7]}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.ink)),
+                        if (sleepLvl != null) Container(width: 6, height: 6, decoration: BoxDecoration(color: sleepLvl.color, shape: BoxShape.circle)),
                       ],
                     ),
-                  ),
+                    const Divider(height: 10),
+                    Expanded(
+                      child: ListView(
+                        children: tasks
+                            .map((t) => Container(
+                                  margin: const EdgeInsets.only(bottom: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: t.isDone ? PlannerColors.olive.withOpacity(0.22) : PlannerColors.coral.withOpacity(0.18),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: c.ink)),
+                                ))
+                            .toList(),
+                      ),
+                    ),
+                  ],
                 ),
-              );
-            }).toList(),
-          ),
-        ),
-      ],
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 }
