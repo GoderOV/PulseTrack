@@ -31,10 +31,12 @@ class PulseTrackApp extends StatefulWidget {
 
 class _PulseTrackAppState extends State<PulseTrackApp> {
   static const _accentPrefKey = 'pulsetrack_accent';
+  static const _darkPrefKey = 'pulsetrack_is_dark';
 
   bool _checkedPin = false;
   bool _unlocked = false;
-  AppAccent _accent = AppAccent.white;
+  bool _isDark = false; // Light alabaster default matching the @10019.8 Reel
+  AppAccent _accent = AppAccent.coral;
 
   @override
   void initState() {
@@ -45,10 +47,12 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
   Future<void> _initApp() async {
     final prefs = await SharedPreferences.getInstance();
     final savedAccent = AppAccent.fromName(prefs.getString(_accentPrefKey));
+    final savedDark = prefs.getBool(_darkPrefKey) ?? false;
     final has = await PinService.hasPin();
     if (!mounted) return;
     setState(() {
       _accent = savedAccent;
+      _isDark = savedDark;
       _checkedPin = true;
       _unlocked = !has;
     });
@@ -60,26 +64,46 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
     setState(() => _accent = next);
   }
 
+  Future<void> _toggleTheme() async {
+    final next = !_isDark;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_darkPrefKey, next);
+    setState(() => _isDark = next);
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'PulseTrack',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.buildTheme(_accent.color),
+      theme: AppTheme.buildTheme(isDark: _isDark, accent: _accent.color),
       home: !_checkedPin
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : (_unlocked
-              ? AppShell(currentAccent: _accent, onAccentChanged: _changeAccent)
+              ? AppShell(
+                  isDark: _isDark,
+                  onToggleTheme: _toggleTheme,
+                  currentAccent: _accent,
+                  onAccentChanged: _changeAccent,
+                )
               : PinLockScreen(onUnlocked: () => setState(() => _unlocked = true))),
     );
   }
 }
 
 class AppShell extends StatefulWidget {
+  final bool isDark;
+  final VoidCallback onToggleTheme;
   final AppAccent currentAccent;
   final ValueChanged<AppAccent> onAccentChanged;
 
-  const AppShell({super.key, required this.currentAccent, required this.onAccentChanged});
+  const AppShell({
+    super.key,
+    required this.isDark,
+    required this.onToggleTheme,
+    required this.currentAccent,
+    required this.onAccentChanged,
+  });
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -423,10 +447,10 @@ class _AppShellState extends State<AppShell> {
     final accent = AppColors.dynamicAccent;
 
     const tabs = [
-      'Всё (Обзор)',
+      'Сегодня',
       'Привычки',
       'Сон 365',
-      'Тренировки',
+      'Спорт',
       'Параметры',
       'Календарь',
     ];
@@ -480,15 +504,49 @@ class _AppShellState extends State<AppShell> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Image.asset('assets/icon.png', width: 28, height: 28),
-                  const SizedBox(width: 10),
-                  const Text('PulseTrack', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                  // Minimalist coral-dot + ring logo from @10019.8 Planner Reel
+                  SizedBox(
+                    width: 28,
+                    height: 22,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: const BoxDecoration(color: AppColors.coral, shape: BoxShape.circle),
+                        ),
+                        Positioned(
+                          left: 11,
+                          child: Transform.rotate(
+                            angle: -0.45,
+                            child: Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppColors.textSecondary.withOpacity(0.65), width: 2.2),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text('PulseTrack', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
                 ],
               ),
               Wrap(
                 spacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  // Instant Light / Dark theme toggle
+                  IconButton(
+                    tooltip: widget.isDark ? 'Светлая тема' : 'Тёмная тема',
+                    icon: Icon(widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, size: 19),
+                    onPressed: widget.onToggleTheme,
+                  ),
                   DropdownButton<int>(
                     value: _selectedMonth,
                     dropdownColor: AppColors.bgElevated,
@@ -575,16 +633,16 @@ class _AppShellState extends State<AppShell> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                       decoration: BoxDecoration(
-                        color: active ? accent : AppColors.bgDeep.withOpacity(0.5),
+                        color: active ? AppColors.pillActiveBg : Colors.transparent,
                         borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: active ? accent : AppColors.borderMuted.withOpacity(0.4)),
+                        border: Border.all(color: active ? AppColors.pillActiveBg : Colors.transparent),
                       ),
                       child: Text(
                         tabs[i],
                         style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                          color: active ? const Color(0xFF161E2F) : AppColors.textPrimary,
+                          fontSize: 13,
+                          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                          color: active ? AppColors.pillActiveFg : AppColors.textSecondary,
                         ),
                       ),
                     ),

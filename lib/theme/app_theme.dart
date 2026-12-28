@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 enum AppAccent {
-  white('Монохром (Белый)', Color(0xFFFFFFFF)),
-  lime('Неоновый лайм', Color(0xFFC6F432)),
-  mint('Мятный', Color(0xFF8EB69B)),
-  cobalt('Кобальт', Color(0xFF4F86F7));
+  coral('Коралл', Color(0xFFE03E2D)),
+  olive('Олива', Color(0xFF7EB03C)),
+  mono('Монохром', Color(0xFF141413)),
+  sky('Небо', Color(0xFF7DA2C8));
 
   final String label;
   final Color color;
@@ -14,71 +14,88 @@ enum AppAccent {
     for (final a in values) {
       if (a.name == name) return a;
     }
-    return AppAccent.white;
+    return AppAccent.coral;
   }
 }
 
+/// Design system faithfully matching the @10019.8 Planner Reel:
+/// Light alabaster (#F5F5F4 / #FFFFFF) and Dark matte charcoal (#121212 / #1C1C1E)
+/// with Coral (#E03E2D), Olive Green (#7EB03C), and Soft Sky Blue (#7DA2C8).
 class AppColors {
-  // Pure Monochrome palette (Dropset / Lift AI / @apexhabitapp)
-  static const Color bgDeep = Color(0xFF0A0A0A);
-  static const Color bgDeepIndigo = Color(0xFF101012);
-  static const Color bgSurface = Color(0xFF161618);
-  static const Color bgCard = Color(0xFF1C1C1F);
-  static const Color bgElevated = Color(0xFF232327);
-  static const Color borderMuted = Color(0xFF2D2D32);
+  static bool isDark = true;
 
-  static const Color accentMint = Color(0xFFA1A1AA);
-  static const Color accentPeach = Color(0xFFFFFFFF);
-  static const Color accentCrimson = Color(0xFFEF4444);
-  static const Color accentEmerald = Color(0xFF27272A);
+  // Semantic accents (shared across Light & Dark themes)
+  static const Color coral = Color(0xFFE03E2D);
+  static const Color olive = Color(0xFF7EB03C);
+  static const Color skyBlue = Color(0xFF7DA2C8);
+  static const Color indigo = Color(0xFF5B8DEF);
+  static const Color violet = Color(0xFF8B6CE8);
+  static const Color amber = Color(0xFFE89B3C);
 
-  static const Color textPrimary = Color(0xFFFAFAFA);
-  static const Color textSecondary = Color(0xFFA1A1AA);
+  // Dynamic theme-aware colors
+  static Color get bgDeep => isDark ? const Color(0xFF121212) : const Color(0xFFF5F5F4);
+  static Color get bgDeepIndigo => isDark ? const Color(0xFF141414) : const Color(0xFFF7F7F5);
+  static Color get bgSurface => isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
+  static Color get bgCard => isDark ? const Color(0xFF1F1F21) : const Color(0xFFFCFCFB);
+  static Color get bgElevated => isDark ? const Color(0xFF28282A) : const Color(0xFFEFEFED);
+  static Color get borderMuted => isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE6E6E3);
 
-  static Color dynamicAccent = const Color(0xFFFFFFFF);
+  static Color get textPrimary => isDark ? const Color(0xFFF5F5F5) : const Color(0xFF141413);
+  static Color get textSecondary => isDark ? const Color(0xFFA1A1AA) : const Color(0xFF787875);
 
-  static const Color accentBlue = Color(0xFFFFFFFF);
-  static const Color accentGreen = Color(0xFF22C55E);
-  static const Color sleepEmpty = Color(0xFF1E1E22);
+  static Color get pillActiveBg => isDark ? const Color(0xFFF5F5F5) : const Color(0xFF141413);
+  static Color get pillActiveFg => isDark ? const Color(0xFF141413) : const Color(0xFFFFFFFF);
 
-  static const LinearGradient backgroundGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [bgDeep, Color(0xFF0E0E10), bgDeep],
-  );
+  static Color dynamicAccent = coral;
+
+  // Compatibility aliases
+  static Color get accentBlue => dynamicAccent;
+  static const Color accentGreen = olive;
+  static const Color accentPeach = coral;
+  static const Color accentMint = olive;
+  static const Color accentCrimson = coral;
+  static const Color accentEmerald = olive;
+  static Color get sleepEmpty => isDark ? const Color(0xFF28282A) : const Color(0xFFEFEFED);
+
+  static LinearGradient get backgroundGradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [bgDeep, bgDeepIndigo],
+      );
 
   static BoxDecoration glassCard({bool highlight = false}) {
     return BoxDecoration(
-      borderRadius: BorderRadius.circular(18),
-      color: highlight ? bgCard.withOpacity(0.95) : bgSurface.withOpacity(0.92),
+      borderRadius: BorderRadius.circular(16),
+      color: bgSurface,
       border: Border.all(
-        color: highlight ? dynamicAccent.withOpacity(0.32) : borderMuted.withOpacity(0.75),
+        color: highlight ? textPrimary.withOpacity(0.28) : borderMuted,
         width: 1,
       ),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withOpacity(0.35),
-          blurRadius: 16,
-          offset: const Offset(0, 4),
-        ),
-      ],
     );
   }
 }
 
 class AppTheme {
-  static ThemeData buildTheme(Color accent) {
+  static ThemeData buildTheme({required bool isDark, required Color accent}) {
+    AppColors.isDark = isDark;
     AppColors.dynamicAccent = accent;
-    final onAccent = accent.computeLuminance() > 0.5 ? const Color(0xFF0A0A0A) : Colors.white;
+
+    final primary = isDark ? const Color(0xFFF5F5F5) : const Color(0xFF141413);
+    final onPrimary = isDark ? const Color(0xFF141413) : const Color(0xFFFFFFFF);
+
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: AppColors.bgDeep,
-      colorScheme: ColorScheme.dark(
+      colorScheme: ColorScheme(
+        brightness: isDark ? Brightness.dark : Brightness.light,
+        primary: primary,
+        onPrimary: onPrimary,
+        secondary: accent,
+        onSecondary: Colors.white,
+        error: AppColors.coral,
+        onError: Colors.white,
         surface: AppColors.bgSurface,
-        primary: accent,
-        secondary: AppColors.accentMint,
-        onPrimary: onAccent,
         onSurface: AppColors.textPrimary,
       ),
       cardTheme: CardThemeData(
@@ -86,46 +103,46 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppColors.borderMuted),
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.borderMuted, width: 1),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: accent,
-          foregroundColor: onAccent,
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: primary,
+          foregroundColor: onPrimary,
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.textPrimary,
-          side: const BorderSide(color: AppColors.borderMuted),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          side: BorderSide(color: AppColors.borderMuted),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.bgDeep,
-        labelStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        hintStyle: TextStyle(color: AppColors.textSecondary.withOpacity(0.7), fontSize: 13),
+        fillColor: AppColors.bgElevated,
+        labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        hintStyle: TextStyle(color: AppColors.textSecondary.withOpacity(0.8), fontSize: 13),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.borderMuted),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: AppColors.borderMuted),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.borderMuted),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: AppColors.borderMuted),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: accent, width: 1.5),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: primary, width: 1.4),
         ),
       ),
-      textTheme: const TextTheme(
-        headlineSmall: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 20),
+      textTheme: TextTheme(
+        headlineSmall: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 24, letterSpacing: -0.5),
         titleMedium: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 15),
         bodyMedium: TextStyle(color: AppColors.textPrimary, fontSize: 13.5),
         bodySmall: TextStyle(color: AppColors.textSecondary, fontSize: 12),
