@@ -315,3 +315,151 @@ class _BodyPainter extends CustomPainter {
       oldDelegate.arms != arms ||
       oldDelegate.legs != legs;
 }
+
+/// Staggered fade + slide reveal animation for Bento cards (@haejuicyy & Talmo style).
+class StaggerReveal extends StatelessWidget {
+  final Widget child;
+  final int delayMs;
+
+  const StaggerReveal({super.key, required this.child, this.delayMs = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: 420 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, c) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 18),
+          child: c,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Interactive Focus Mind Map widget (inspired by @notanotheragency.ai "NOT ANOTHER PLANNER").
+class FocusMindMapCard extends StatefulWidget {
+  final int year;
+  const FocusMindMapCard({super.key, required this.year});
+
+  @override
+  State<FocusMindMapCard> createState() => _FocusMindMapCardState();
+}
+
+class _FocusMindMapCardState extends State<FocusMindMapCard> {
+  String? _selectedBranch;
+
+  static const _branches = <String, List<String>>{
+    'Тело / Спорт': ['Отжимания и зал 4×/нед', 'Бег 3×/нед', 'Осанка и гибкость'],
+    'Учёба / IT': ['Python, SQL, Linux, Git', 'Закрыть сессию УрФУ', 'Развивать PulseTrack'],
+    'Режим / Сон': ['Сон 7.5–8.5 ч', 'Вода 2+ л/день', 'Подъём без срывов'],
+    'Проекты / Рост': ['Портфолио на GitHub', 'Чтение 2 полки', 'Системность каждый день'],
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PlannerColors.of(context);
+    final keys = _branches.keys.toList();
+    final activeItems = _selectedBranch != null ? _branches[_selectedBranch]! : const <String>[];
+
+    return Container(
+      decoration: c.card(radius: 24),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Карта фокуса (Mind Map)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink)),
+              Text('${widget.year}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.muted)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // Center Hub Node
+          Center(
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedBranch = null),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                decoration: BoxDecoration(
+                  color: c.pillBg,
+                  borderRadius: BorderRadius.circular(99),
+                  boxShadow: c.shadow,
+                ),
+                child: Text('ФОКУС ${widget.year}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: c.pillFg)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          // Branch Nodes
+          Center(
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: keys.map((branch) {
+                final active = _selectedBranch == branch;
+                return InkWell(
+                  onTap: () => setState(() => _selectedBranch = active ? null : branch),
+                  borderRadius: BorderRadius.circular(99),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 240),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: active ? c.good.withOpacity(0.18) : c.raised,
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(color: active ? c.good : c.borderStrong),
+                    ),
+                    child: Text(
+                      branch,
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: active ? c.good : c.ink),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          // Animated Expanded Branch Details
+          AnimatedSize(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            child: _selectedBranch == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.surfaceAlt,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: c.border),
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: activeItems
+                            .map((goal) => Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: c.raised,
+                                    borderRadius: BorderRadius.circular(99),
+                                    border: Border.all(color: c.border),
+                                  ),
+                                  child: Text('• $goal', style: TextStyle(fontSize: 12, color: c.ink)),
+                                ))
+                            .toList(),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

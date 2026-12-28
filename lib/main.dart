@@ -535,6 +535,52 @@ class _AppShellState extends State<AppShell> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (!isMobile) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: c.raised,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: c.border),
+                        boxShadow: c.shadow,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () => setState(() {
+                              if (_selectedMonth == 1) {
+                                _selectedMonth = 12;
+                                _selectedYear--;
+                              } else {
+                                _selectedMonth--;
+                              }
+                            }),
+                            child: Padding(padding: const EdgeInsets.all(4), child: Icon(Icons.chevron_left, size: 16, color: c.ink)),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text('${_monthsRu[_selectedMonth - 1].substring(0, 3)} $_selectedYear',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.ink)),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () => setState(() {
+                              if (_selectedMonth == 12) {
+                                _selectedMonth = 1;
+                                _selectedYear++;
+                              } else {
+                                _selectedMonth++;
+                              }
+                            }),
+                            child: Padding(padding: const EdgeInsets.all(4), child: Icon(Icons.chevron_right, size: 16, color: c.ink)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   _roundIconBtn(
                     c,
                     widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,

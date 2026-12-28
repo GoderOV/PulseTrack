@@ -152,10 +152,12 @@ class PlannerColors {
 
   BoxDecoration card({bool inverted = false, bool highlight = false, double radius = 24}) {
     return BoxDecoration(
-      color: inverted ? inkCard : surface,
+      color: inverted ? inkCard.withOpacity(0.96) : surface.withOpacity(isDark ? 0.84 : 0.88),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
-        color: inverted ? const Color(0x1AFFFFFF) : (highlight ? ink.withOpacity(0.35) : border),
+        color: inverted
+            ? const Color(0x24FFFFFF)
+            : (highlight ? ink.withOpacity(0.35) : (isDark ? const Color(0x22FFFFFF) : const Color(0x18080808))),
         width: 1,
       ),
       boxShadow: shadow,

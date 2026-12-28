@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/db_helper.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_widgets.dart';
 
 /// 1:1 port of the "Итоги" analytics screen from @10019.8 Planner Reel.
 class SummaryScreen extends StatefulWidget {
@@ -141,7 +142,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
                 // Life Wheel Radar Chart (@notanotheragency.ai style)
                 const SizedBox(height: 14),
-                _buildLifeWheelCard(c, narrow),
+                StaggerReveal(delayMs: 120, child: _buildLifeWheelCard(c, narrow)),
+                const SizedBox(height: 14),
+                // Interactive Focus Mind Map (@notanotheragency.ai style)
+                StaggerReveal(delayMs: 220, child: FocusMindMapCard(year: widget.year)),
                 const SizedBox(height: 14),
                 // Bottom Heatmap Card
                 Container(
