@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/db_helper.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
@@ -24,6 +25,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
   List<WorkoutEntry> _workoutsYear = [];
 
   static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  static const _wheelAxes = ['Тело', 'Сон', 'Учёба', 'Вода', 'Питание', 'Фокус', 'Отдых', 'Рост'];
+  List<double> _wheelScores = List.filled(8, 6.0);
 
   @override
   void initState() {
@@ -39,18 +42,27 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
+    final prefs = await SharedPreferences.getInstance();
+    final loadedWheel = List.generate(8, (i) => prefs.getDouble('life_wheel_$i') ?? 6.0);
     final habits = await _db.getHabits();
     final logs = await _db.getHabitLogsForMonth(widget.year, widget.month);
     final sleep = await _db.getSleepForYear(widget.year);
     final workouts = await _db.getWorkouts(year: widget.year);
     if (!mounted) return;
     setState(() {
+      _wheelScores = loadedWheel;
       _habits = habits;
       _habitLogs = logs;
       _sleepYear = sleep;
       _workoutsYear = workouts;
       _loading = false;
     });
+  }
+
+  Future<void> _setWheelScore(int idx, double val) async {
+    setState(() => _wheelScores[idx] = val);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('life_wheel_$idx', val);
   }
 
   @override
@@ -127,6 +139,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
                       ),
                 const SizedBox(height: 14),
 
+                // Life Wheel Radar Chart (@notanotheragency.ai style)
+                const SizedBox(height: 14),
+                _buildLifeWheelCard(c, narrow),
+                const SizedBox(height: 14),
                 // Bottom Heatmap Card
                 Container(
                   decoration: c.card(),
@@ -168,6 +184,69 @@ class _SummaryScreenState extends State<SummaryScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildLifeWheelCard(PlannerColors c, bool narrow) {
+    final avg = _wheelScores.reduce((a, b) => a + b) / _wheelScores.length;
+    int minIdx = 0;
+    for (int i = 1; i < _wheelScores.length; i++) {
+      if (_wheelScores[i] < _wheelScores[minIdx]) minIdx = i;
+    }
+
+    final sliders = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ...List.generate(_wheelAxes.length, (i) {
+          return Row(
+            children: [
+              SizedBox(width: 68, child: Text(_wheelAxes[i], style: TextStyle(fontSize: 12.5, color: c.ink))),
+              Expanded(
+                child: Slider(
+                  value: _wheelScores[i],
+                  min: 1,
+                  max: 10,
+                  divisions: 9,
+                  activeColor: PlannerColors.olive,
+                  inactiveColor: c.surfaceAlt,
+                  onChanged: (v) => _setWheelScore(i, v),
+                ),
+              ),
+              SizedBox(width: 24, child: Text(_wheelScores[i].round().toString(), textAlign: TextAlign.right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.ink))),
+            ],
+          );
+        }),
+        const SizedBox(height: 6),
+        Text(
+          'Ниже всего сейчас: ${_wheelAxes[minIdx]}. Начни с неё · avg ${avg.toStringAsFixed(1)}',
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PlannerColors.coral),
+        ),
+      ],
+    );
+
+    final radar = Center(
+      child: SizedBox(
+        width: 220,
+        height: 220,
+        child: CustomPaint(
+          painter: _RadarPainter(scores: _wheelScores, labels: _wheelAxes, c: c),
+        ),
+      ),
+    );
+
+    return Container(
+      decoration: c.card(),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Колесо баланса (Life Wheel)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink)),
+          const SizedBox(height: 12),
+          narrow
+              ? Column(children: [radar, const SizedBox(height: 12), sliders])
+              : Row(children: [Expanded(flex: 3, child: sliders), const SizedBox(width: 16), Expanded(flex: 2, child: radar)]),
+        ],
+      ),
     );
   }
 
@@ -294,4 +373,70 @@ class _SummaryScreenState extends State<SummaryScreen> {
       ),
     );
   }
+}
+
+class _RadarPainter extends CustomPainter {
+  final List<double> scores;
+  final List<String> labels;
+  final PlannerColors c;
+
+  _RadarPainter({required this.scores, required this.labels, required this.c});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) * 0.36;
+    final n = scores.length;
+
+    // Concentric rings
+    final webPaint = Paint()
+      ..color = c.border
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (int ring = 1; ring <= 4; ring++) {
+      final r = radius * (ring / 4);
+      final p = Path();
+      for (int i = 0; i < n; i++) {
+        final angle = -math.pi / 2 + (2 * math.pi * i / n);
+        final pt = Offset(center.dx + r * math.cos(angle), center.dy + r * math.sin(angle));
+        if (i == 0) {
+          p.moveTo(pt.dx, pt.dy);
+        } else {
+          p.lineTo(pt.dx, pt.dy);
+        }
+      }
+      p.close();
+      canvas.drawPath(p, webPaint);
+    }
+
+    // Spokes & labels
+    final poly = Path();
+    for (int i = 0; i < n; i++) {
+      final angle = -math.pi / 2 + (2 * math.pi * i / n);
+      final outer = Offset(center.dx + radius * math.cos(angle), center.dy + radius * math.sin(angle));
+      canvas.drawLine(center, outer, webPaint);
+
+      final vR = radius * (scores[i].clamp(0.0, 10.0) / 10.0);
+      final pt = Offset(center.dx + vR * math.cos(angle), center.dy + vR * math.sin(angle));
+      if (i == 0) {
+        poly.moveTo(pt.dx, pt.dy);
+      } else {
+        poly.lineTo(pt.dx, pt.dy);
+      }
+
+      final lPt = Offset(center.dx + (radius + 20) * math.cos(angle), center.dy + (radius + 20) * math.sin(angle));
+      final tp = TextPainter(
+        text: TextSpan(text: labels[i], style: TextStyle(fontSize: 9.5, color: c.muted, fontWeight: FontWeight.w600)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(lPt.dx - tp.width / 2, lPt.dy - tp.height / 2));
+    }
+    poly.close();
+
+    canvas.drawPath(poly, Paint()..color = PlannerColors.olive.withOpacity(0.28)..style = PaintingStyle.fill);
+    canvas.drawPath(poly, Paint()..color = PlannerColors.olive..style = PaintingStyle.stroke..strokeWidth = 2);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RadarPainter oldDelegate) => true;
 }

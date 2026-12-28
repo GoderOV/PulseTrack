@@ -240,6 +240,37 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  Future<void> _confirmDeleteAllData() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Удалить все данные?'),
+        content: const Text(
+          'Все привычки, сон, тренировки, замеры тела, вода, питание и задачи будут безвозвратно удалены с этого устройства.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: PlannerColors.coral, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Удалить всё'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final db = await DbHelper.instance.database;
+    await db.transaction((txn) async {
+      for (final t in ['habit_logs', 'habits', 'sleep_logs', 'water_logs', 'nutrition_logs', 'workouts', 'body_metrics', 'calendar_tasks']) {
+        await txn.delete(t);
+      }
+    });
+    if (mounted) {
+      setState(() => _refreshCounter++);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Все локальные данные удалены')));
+    }
+  }
+
   Future<void> _openPinSettings() async {
     final ctrl = TextEditingController();
     final hasPin = await PinService.hasPin();
@@ -515,6 +546,7 @@ class _AppShellState extends State<AppShell> {
                           if (v == 'import_ics') _importIcs();
                           if (v == 'export') _exportBackup();
                           if (v == 'import') _importBackup();
+                          if (v == 'delete_all') _confirmDeleteAllData();
                         },
                         itemBuilder: (_) => const [
                           PopupMenuItem(value: 'notif', child: Text('Уведомления и мотивация')),
@@ -526,6 +558,8 @@ class _AppShellState extends State<AppShell> {
                           PopupMenuDivider(),
                           PopupMenuItem(value: 'export', child: Text('Экспорт бэкапа (JSON)')),
                           PopupMenuItem(value: 'import', child: Text('Импорт бэкапа (JSON)')),
+                          PopupMenuDivider(),
+                          PopupMenuItem(value: 'delete_all', child: Text('Удалить все мои данные', style: TextStyle(color: PlannerColors.coral))),
                         ],
                       ),
                     ],
@@ -589,15 +623,29 @@ class _AppShellState extends State<AppShell> {
           children: [
             topBar,
             Expanded(
-              child: _isVerticalDesktop && !isMobile
-                  ? Center(
-                      child: Container(
-                        constraints: const BoxConstraints(maxWidth: 580),
-                        decoration: BoxDecoration(border: Border.symmetric(vertical: BorderSide(color: c.border))),
-                        child: screens[_tabIndex],
-                      ),
-                    )
-                  : screens[_tabIndex],
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey('tab_$_tabIndex'),
+                  child: _isVerticalDesktop && !isMobile
+                      ? Center(
+                          child: Container(
+                            constraints: const BoxConstraints(maxWidth: 580),
+                            decoration: BoxDecoration(border: Border.symmetric(vertical: BorderSide(color: c.border))),
+                            child: screens[_tabIndex],
+                          ),
+                        )
+                      : screens[_tabIndex],
+                ),
+              ),
             ),
           ],
         ),
