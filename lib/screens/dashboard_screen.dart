@@ -9,6 +9,7 @@ class DashboardScreen extends StatefulWidget {
   final int month;
   final bool isVerticalLayout;
   final VoidCallback onNavigateToHabits;
+  final bool embedded;
 
   const DashboardScreen({
     super.key,
@@ -16,6 +17,7 @@ class DashboardScreen extends StatefulWidget {
     required this.month,
     required this.isVerticalLayout,
     required this.onNavigateToHabits,
+    this.embedded = false,
   });
 
   @override
@@ -139,8 +141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final topHabits = [...perHabit]..sort((a, b) => b.pct.compareTo(a.pct));
 
-    return ListView(
-      padding: const EdgeInsets.all(20),
+    final content = Column(
       children: [
         LayoutBuilder(builder: (context, constraints) {
           final cols = widget.isVerticalLayout || constraints.maxWidth < 700 ? (constraints.maxWidth < 450 ? 1 : 2) : 4;
@@ -288,6 +289,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ],
     );
+    if (widget.embedded) return content;
+    return ListView(padding: const EdgeInsets.all(20), children: [content]);
   }
 }
 

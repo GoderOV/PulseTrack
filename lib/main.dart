@@ -66,29 +66,35 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   static const _layoutPrefKey = 'pulsetrack_vertical_layout';
+  static const _scalePrefKey = 'pulsetrack_ui_scale';
   static const _monthsRu = [
     'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
     'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'
   ];
 
+  // 0 = Всё на одной странице (Overview), 1 = Привычки, 2 = Сон 365, 3 = Тренировки, 4 = Параметры, 5 = Календарь
   int _tabIndex = 0;
   int _selectedYear = DateTime.now().year;
   int _selectedMonth = DateTime.now().month;
   bool _isVerticalDesktop = false;
+  double _uiScale = 1.0;
 
   @override
   void initState() {
     super.initState();
-    _loadLayoutPref();
+    _loadPrefs();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService.instance.askOnFirstLaunch(context);
     });
   }
 
-  Future<void> _loadLayoutPref() async {
+  Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    setState(() => _isVerticalDesktop = prefs.getBool(_layoutPrefKey) ?? false);
+    setState(() {
+      _isVerticalDesktop = prefs.getBool(_layoutPrefKey) ?? false;
+      _uiScale = prefs.getDouble(_scalePrefKey) ?? 1.0;
+    });
   }
 
   Future<void> _toggleDesktopLayout() async {
@@ -96,6 +102,12 @@ class _AppShellState extends State<AppShell> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_layoutPrefKey, next);
     setState(() => _isVerticalDesktop = next);
+  }
+
+  Future<void> _setScale(double scale) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_scalePrefKey, scale);
+    setState(() => _uiScale = scale);
   }
 
   Future<void> _exportBackup() async {
@@ -220,17 +232,43 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
+    final mq = MediaQuery.of(context);
+    final screenWidth = mq.size.width;
     final isMobile = screenWidth < 768;
     final effectiveVertical = isMobile || _isVerticalDesktop;
 
+    const tabs = [
+      'Всё (Обзор)',
+      'Привычки',
+      'Сон 365',
+      'Тренировки',
+      'Параметры',
+      'Календарь',
+    ];
+
+    Widget buildAllInOne() {
+      return ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          DashboardScreen(
+            year: _selectedYear,
+            month: _selectedMonth,
+            isVerticalLayout: effectiveVertical,
+            onNavigateToHabits: () => setState(() => _tabIndex = 1),
+            embedded: true,
+          ),
+          const SizedBox(height: 18),
+          HabitsScreen(year: _selectedYear, month: _selectedMonth, embedded: true),
+          const SizedBox(height: 18),
+          SleepScreen(year: _selectedYear, embedded: true),
+          const SizedBox(height: 18),
+          CalendarScreen(year: _selectedYear, month: _selectedMonth, embedded: true),
+        ],
+      );
+    }
+
     final screens = [
-      DashboardScreen(
-        year: _selectedYear,
-        month: _selectedMonth,
-        isVerticalLayout: effectiveVertical,
-        onNavigateToHabits: () => setState(() => _tabIndex = 1),
-      ),
+      buildAllInOne(),
       HabitsScreen(year: _selectedYear, month: _selectedMonth),
       SleepScreen(year: _selectedYear),
       WorkoutsScreen(year: _selectedYear),
@@ -238,121 +276,165 @@ class _AppShellState extends State<AppShell> {
       CalendarScreen(year: _selectedYear, month: _selectedMonth),
     ];
 
-    const destinations = [
-      (icon: Icons.dashboard_outlined, label: 'Дашборд'),
-      (icon: Icons.check_box_outlined, label: 'Привычки'),
-      (icon: Icons.bedtime_outlined, label: 'Сон 365'),
-      (icon: Icons.fitness_center, label: 'Тренировки'),
-      (icon: Icons.monitor_weight_outlined, label: 'Параметры'),
-      (icon: Icons.calendar_month_outlined, label: 'Календарь'),
-    ];
-
     final topBar = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.bgSurface,
-        border: Border(bottom: BorderSide(color: AppColors.borderMuted.withOpacity(0.25))),
+        color: AppColors.bgSurface.withOpacity(0.65),
+        border: Border(bottom: BorderSide(color: AppColors.borderMuted.withOpacity(0.35))),
       ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(destinations[_tabIndex].label, style: Theme.of(context).textTheme.headlineSmall),
           Wrap(
-            spacing: 8,
+            alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
-              DropdownButton<int>(
-                value: _selectedMonth,
-                dropdownColor: AppColors.bgElevated,
-                items: List.generate(12, (i) => DropdownMenuItem(value: i + 1, child: Text(_monthsRu[i]))),
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedMonth = v);
-                },
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset('assets/icon.png', width: 28, height: 28),
+                  const SizedBox(width: 10),
+                  const Text('PulseTrack', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                ],
               ),
-              DropdownButton<int>(
-                value: _selectedYear,
-                dropdownColor: AppColors.bgElevated,
-                items: [DateTime.now().year - 1, DateTime.now().year, DateTime.now().year + 1]
-                    .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedYear = v);
-                },
-              ),
-              if (!isMobile)
-                OutlinedButton.icon(
-                  onPressed: _toggleDesktopLayout,
-                  icon: Icon(_isVerticalDesktop ? Icons.stay_current_portrait : Icons.stay_current_landscape, size: 17),
-                  label: Text(_isVerticalDesktop ? 'Вертикально' : 'Горизонтально'),
-                ),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert),
-                color: AppColors.bgElevated,
-                onSelected: (v) {
-                  if (v == 'export') _exportBackup();
-                  if (v == 'import') _importBackup();
-                  if (v == 'pin') _openPinSettings();
-                  if (v == 'notif') _openNotificationSettings();
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'notif', child: Text('Уведомления и мотивация')),
-                  PopupMenuItem(value: 'pin', child: Text('Настройка PIN-кода')),
-                  PopupMenuItem(value: 'export', child: Text('Экспорт бэкапа (JSON)')),
-                  PopupMenuItem(value: 'import', child: Text('Импорт бэкапа (JSON)')),
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  DropdownButton<int>(
+                    value: _selectedMonth,
+                    dropdownColor: AppColors.bgElevated,
+                    underline: const SizedBox.shrink(),
+                    items: List.generate(12, (i) => DropdownMenuItem(value: i + 1, child: Text(_monthsRu[i]))),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _selectedMonth = v);
+                    },
+                  ),
+                  DropdownButton<int>(
+                    value: _selectedYear,
+                    dropdownColor: AppColors.bgElevated,
+                    underline: const SizedBox.shrink(),
+                    items: [DateTime.now().year - 1, DateTime.now().year, DateTime.now().year + 1]
+                        .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _selectedYear = v);
+                    },
+                  ),
+                  // UI Scale Selector
+                  DropdownButton<double>(
+                    value: _uiScale,
+                    dropdownColor: AppColors.bgElevated,
+                    underline: const SizedBox.shrink(),
+                    tooltip: 'Масштаб интерфейса',
+                    items: const [
+                      DropdownMenuItem(value: 0.85, child: Text('85%')),
+                      DropdownMenuItem(value: 0.95, child: Text('95%')),
+                      DropdownMenuItem(value: 1.0, child: Text('100%')),
+                      DropdownMenuItem(value: 1.15, child: Text('115%')),
+                      DropdownMenuItem(value: 1.25, child: Text('125%')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) _setScale(v);
+                    },
+                  ),
+                  if (!isMobile)
+                    OutlinedButton.icon(
+                      onPressed: _toggleDesktopLayout,
+                      icon: Icon(_isVerticalDesktop ? Icons.stay_current_portrait : Icons.stay_current_landscape, size: 16),
+                      label: Text(_isVerticalDesktop ? 'Вертикально' : 'Горизонтально'),
+                    ),
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert),
+                    color: AppColors.bgElevated,
+                    onSelected: (v) {
+                      if (v == 'export') _exportBackup();
+                      if (v == 'import') _importBackup();
+                      if (v == 'pin') _openPinSettings();
+                      if (v == 'notif') _openNotificationSettings();
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'notif', child: Text('Уведомления и мотивация')),
+                      PopupMenuItem(value: 'pin', child: Text('Настройка PIN-кода')),
+                      PopupMenuItem(value: 'export', child: Text('Экспорт бэкапа (JSON)')),
+                      PopupMenuItem(value: 'import', child: Text('Импорт бэкапа (JSON)')),
+                    ],
+                  ),
                 ],
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          // Clean glass tab pills replacing heavy left sidebar
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: List.generate(tabs.length, (i) {
+                final active = _tabIndex == i;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: InkWell(
+                    onTap: () => setState(() => _tabIndex = i),
+                    borderRadius: BorderRadius.circular(99),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      decoration: BoxDecoration(
+                        gradient: active
+                            ? const LinearGradient(colors: [AppColors.accentPeach, Color(0xFFE07A5F)])
+                            : null,
+                        color: active ? null : AppColors.bgDeep.withOpacity(0.5),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(
+                          color: active ? AppColors.accentPeach : AppColors.borderMuted.withOpacity(0.4),
+                        ),
+                      ),
+                      child: Text(
+                        tabs[i],
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                          color: active ? const Color(0xFF161E2F) : AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
           ),
         ],
       ),
     );
 
-    if (isMobile) {
-      return Scaffold(
-        body: SafeArea(child: Column(children: [topBar, Expanded(child: screens[_tabIndex])])),
-        bottomNavigationBar: NavigationBar(
-          backgroundColor: AppColors.bgSurface,
-          selectedIndex: _tabIndex,
-          onDestinationSelected: (i) => setState(() => _tabIndex = i),
-          destinations: destinations.map((d) => NavigationDestination(icon: Icon(d.icon), label: d.label)).toList(),
-        ),
-      );
-    }
-
-    final bodyContent = Column(children: [topBar, Expanded(child: screens[_tabIndex])]);
-
-    return Scaffold(
-      body: Row(
-        children: [
-          NavigationRail(
-            backgroundColor: AppColors.bgSurface,
-            extended: !effectiveVertical && screenWidth > 1100,
-            selectedIndex: _tabIndex,
-            onDestinationSelected: (i) => setState(() => _tabIndex = i),
-            leading: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Icon(Icons.show_chart, color: AppColors.accentGreen, size: 28),
-            ),
-            destinations: destinations.map((d) => NavigationRailDestination(icon: Icon(d.icon), label: Text(d.label))).toList(),
-          ),
-          Expanded(
-            child: _isVerticalDesktop
-                ? Center(
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 560),
-                      decoration: BoxDecoration(
-                        border: Border.symmetric(vertical: BorderSide(color: AppColors.borderMuted.withOpacity(0.25))),
+    final shellBody = Container(
+      decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
+      child: SafeArea(
+        child: Column(
+          children: [
+            topBar,
+            Expanded(
+              child: _isVerticalDesktop && !isMobile
+                  ? Center(
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 580),
+                        decoration: BoxDecoration(
+                          border: Border.symmetric(vertical: BorderSide(color: AppColors.borderMuted.withOpacity(0.25))),
+                        ),
+                        child: screens[_tabIndex],
                       ),
-                      child: bodyContent,
-                    ),
-                  )
-                : bodyContent,
-          ),
-        ],
+                    )
+                  : screens[_tabIndex],
+            ),
+          ],
+        ),
       ),
+    );
+
+    return MediaQuery(
+      data: mq.copyWith(textScaler: TextScaler.linear(_uiScale)),
+      child: Scaffold(body: shellBody),
     );
   }
 }
