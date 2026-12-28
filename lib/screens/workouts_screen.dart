@@ -93,18 +93,102 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
       return ChartBarItem(_monthsShort[idx], sum.toDouble(), color: AppColors.accentGreen);
     });
 
+    final totalWorkouts = _workouts.length;
+    final totalSets = _workouts.fold<int>(0, (s, w) => s + w.sets);
+    final totalTonnage = _workouts.fold<double>(0, (s, w) => s + w.tonnage);
+    final lastWorkout = _workouts.isNotEmpty ? _workouts.first : null;
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        // 3-Tile Bento Summary (Lift AI / Dropset style)
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                decoration: AppColors.glassCard(),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Тренировок', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    const SizedBox(height: 4),
+                    Text('$totalWorkouts', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                decoration: AppColors.glassCard(),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Подходов', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    const SizedBox(height: 4),
+                    Text('$totalSets', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                decoration: AppColors.glassCard(highlight: true),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Тоннаж (кг)', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    const SizedBox(height: 4),
+                    Text(totalTonnage.toStringAsFixed(0), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.dynamicAccent)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Записать тренировку', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                const Text('Фиксируй подходы, повторения и рабочий вес для отслеживания прогресса',
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  children: [
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Записать тренировку', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        Text('Фиксируй подходы, повторения и рабочий вес для отслеживания прогресса',
+                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      ],
+                    ),
+                    if (lastWorkout != null)
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.replay, size: 16),
+                        label: Text('Повторить: ${lastWorkout.exercise}'),
+                        onPressed: () async {
+                          final n = DateTime.now();
+                          final today = '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+                          await _db.addWorkout(WorkoutEntry(
+                            date: today,
+                            exercise: lastWorkout.exercise,
+                            sets: lastWorkout.sets,
+                            reps: lastWorkout.reps,
+                            weightKg: lastWorkout.weightKg,
+                          ));
+                          await _load();
+                        },
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 12,

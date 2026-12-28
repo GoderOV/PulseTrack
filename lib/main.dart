@@ -1,8 +1,11 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data/db_helper.dart';
+import 'models/models.dart';
 import 'screens/body_metrics_screen.dart';
 import 'screens/calendar_screen.dart';
 import 'screens/dashboard_screen.dart';
@@ -26,22 +29,34 @@ class PulseTrackApp extends StatefulWidget {
 }
 
 class _PulseTrackAppState extends State<PulseTrackApp> {
+  static const _accentPrefKey = 'pulsetrack_accent';
+
   bool _checkedPin = false;
   bool _unlocked = false;
+  AppAccent _accent = AppAccent.peach;
 
   @override
   void initState() {
     super.initState();
-    _checkPin();
+    _initApp();
   }
 
-  Future<void> _checkPin() async {
+  Future<void> _initApp() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedAccent = AppAccent.fromName(prefs.getString(_accentPrefKey));
     final has = await PinService.hasPin();
     if (!mounted) return;
     setState(() {
+      _accent = savedAccent;
       _checkedPin = true;
       _unlocked = !has;
     });
+  }
+
+  Future<void> _changeAccent(AppAccent next) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_accentPrefKey, next.name);
+    setState(() => _accent = next);
   }
 
   @override
@@ -49,16 +64,21 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
     return MaterialApp(
       title: 'PulseTrack',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.buildTheme(_accent.color),
       home: !_checkedPin
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : (_unlocked ? const AppShell() : PinLockScreen(onUnlocked: () => setState(() => _unlocked = true))),
+          : (_unlocked
+              ? AppShell(currentAccent: _accent, onAccentChanged: _changeAccent)
+              : PinLockScreen(onUnlocked: () => setState(() => _unlocked = true))),
     );
   }
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  final AppAccent currentAccent;
+  final ValueChanged<AppAccent> onAccentChanged;
+
+  const AppShell({super.key, required this.currentAccent, required this.onAccentChanged});
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -72,12 +92,13 @@ class _AppShellState extends State<AppShell> {
     'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'
   ];
 
-  // 0 = Всё на одной странице (Overview), 1 = Привычки, 2 = Сон 365, 3 = Тренировки, 4 = Параметры, 5 = Календарь
   int _tabIndex = 0;
   int _selectedYear = DateTime.now().year;
   int _selectedMonth = DateTime.now().month;
   bool _isVerticalDesktop = false;
   double _uiScale = 1.0;
+  double _pinchBaseScale = 1.0;
+  int _refreshCounter = 0;
 
   @override
   void initState() {
@@ -93,7 +114,7 @@ class _AppShellState extends State<AppShell> {
     if (!mounted) return;
     setState(() {
       _isVerticalDesktop = prefs.getBool(_layoutPrefKey) ?? false;
-      _uiScale = prefs.getDouble(_scalePrefKey) ?? 1.0;
+      _uiScale = (prefs.getDouble(_scalePrefKey) ?? 1.0).clamp(0.75, 1.45);
     });
   }
 
@@ -105,10 +126,15 @@ class _AppShellState extends State<AppShell> {
   }
 
   Future<void> _setScale(double scale) async {
+    final clamped = (scale * 20).round() / 20.0;
+    final safe = clamped.clamp(0.75, 1.45);
+    if ((safe - _uiScale).abs() < 0.01) return;
+    setState(() => _uiScale = safe);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_scalePrefKey, scale);
-    setState(() => _uiScale = scale);
+    await prefs.setDouble(_scalePrefKey, safe);
   }
+
+  void _zoomBy(double delta) => _setScale(_uiScale + delta);
 
   Future<void> _exportBackup() async {
     final jsonStr = await DbHelper.instance.exportAllToJson();
@@ -131,7 +157,7 @@ class _AppShellState extends State<AppShell> {
     final content = await File(filePath).readAsString();
     await DbHelper.instance.importAllFromJson(content);
     if (mounted) {
-      setState(() {});
+      setState(() => _refreshCounter++);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Данные восстановлены из бэкапа!')));
     }
   }
@@ -230,12 +256,109 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  Future<void> _openAccentPicker() async {
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.bgSurface,
+        title: const Text('Акцентный цвет (тема)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: AppAccent.values.map((a) {
+            final selected = a == widget.currentAccent;
+            return ListTile(
+              leading: CircleAvatar(backgroundColor: a.color, radius: 12),
+              title: Text(a.label),
+              trailing: selected ? Icon(Icons.check, color: a.color) : null,
+              onTap: () {
+                widget.onAccentChanged(a);
+                Navigator.pop(ctx);
+              },
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openQuickAddMenu() async {
+    final now = DateTime.now();
+    final todayKey = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.bgSurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Быстрое действие', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.water_drop_outlined, size: 18),
+                  label: const Text('+250 мл воды'),
+                  onPressed: () async {
+                    final cur = await DbHelper.instance.getWaterForDate(todayKey);
+                    await DbHelper.instance.setWaterForDate(todayKey, cur + 250);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    setState(() => _refreshCounter++);
+                  },
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.bedtime_outlined, size: 18),
+                  label: const Text('Сон 8+ ч сегодня'),
+                  onPressed: () async {
+                    await DbHelper.instance.setSleepDay(todayKey, SleepLevel.green);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    setState(() => _refreshCounter++);
+                  },
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.fitness_center, size: 18),
+                  label: const Text('Записать тренировку'),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    setState(() => _tabIndex = 3);
+                  },
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.monitor_weight_outlined, size: 18),
+                  label: const Text('Добавить замер тела'),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    setState(() => _tabIndex = 4);
+                  },
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.calendar_today, size: 18),
+                  label: const Text('Задача в календарь'),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    setState(() => _tabIndex = 5);
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final screenWidth = mq.size.width;
     final isMobile = screenWidth < 768;
     final effectiveVertical = isMobile || _isVerticalDesktop;
+    final accent = AppColors.dynamicAccent;
 
     const tabs = [
       'Всё (Обзор)',
@@ -248,7 +371,8 @@ class _AppShellState extends State<AppShell> {
 
     Widget buildAllInOne() {
       return ListView(
-        padding: const EdgeInsets.all(20),
+        key: ValueKey('all_$_refreshCounter'),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 84),
         children: [
           DashboardScreen(
             year: _selectedYear,
@@ -269,17 +393,17 @@ class _AppShellState extends State<AppShell> {
 
     final screens = [
       buildAllInOne(),
-      HabitsScreen(year: _selectedYear, month: _selectedMonth),
-      SleepScreen(year: _selectedYear),
-      WorkoutsScreen(year: _selectedYear),
-      const BodyMetricsScreen(),
-      CalendarScreen(year: _selectedYear, month: _selectedMonth),
+      HabitsScreen(key: ValueKey('h_$_refreshCounter'), year: _selectedYear, month: _selectedMonth),
+      SleepScreen(key: ValueKey('s_$_refreshCounter'), year: _selectedYear),
+      WorkoutsScreen(key: ValueKey('w_$_refreshCounter'), year: _selectedYear),
+      BodyMetricsScreen(key: ValueKey('b_$_refreshCounter')),
+      CalendarScreen(key: ValueKey('c_$_refreshCounter'), year: _selectedYear, month: _selectedMonth),
     ];
 
     final topBar = Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.bgSurface.withOpacity(0.65),
+        color: AppColors.bgSurface.withOpacity(0.68),
         border: Border(bottom: BorderSide(color: AppColors.borderMuted.withOpacity(0.35))),
       ),
       child: Column(
@@ -323,23 +447,20 @@ class _AppShellState extends State<AppShell> {
                       if (v != null) setState(() => _selectedYear = v);
                     },
                   ),
-                  // UI Scale Selector
                   Tooltip(
-                    message: 'Масштаб интерфейса',
-                    child: DropdownButton<double>(
-                      value: _uiScale,
-                      dropdownColor: AppColors.bgElevated,
-                      underline: const SizedBox.shrink(),
-                      items: const [
-                        DropdownMenuItem(value: 0.85, child: Text('85%')),
-                        DropdownMenuItem(value: 0.95, child: Text('95%')),
-                        DropdownMenuItem(value: 1.0, child: Text('100%')),
-                        DropdownMenuItem(value: 1.15, child: Text('115%')),
-                        DropdownMenuItem(value: 1.25, child: Text('125%')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) _setScale(v);
-                      },
+                    message: 'Масштаб (Ctrl + / - / колёсико / тачпад)',
+                    child: InkWell(
+                      onTap: () => _setScale(1.0),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppColors.bgDeep.withOpacity(0.55),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.borderMuted.withOpacity(0.4)),
+                        ),
+                        child: Text('${(_uiScale * 100).round()}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      ),
                     ),
                   ),
                   if (!isMobile)
@@ -352,12 +473,14 @@ class _AppShellState extends State<AppShell> {
                     icon: const Icon(Icons.more_vert),
                     color: AppColors.bgElevated,
                     onSelected: (v) {
+                      if (v == 'accent') _openAccentPicker();
+                      if (v == 'notif') _openNotificationSettings();
+                      if (v == 'pin') _openPinSettings();
                       if (v == 'export') _exportBackup();
                       if (v == 'import') _importBackup();
-                      if (v == 'pin') _openPinSettings();
-                      if (v == 'notif') _openNotificationSettings();
                     },
                     itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'accent', child: Text('Акцентный цвет (тема)')),
                       PopupMenuItem(value: 'notif', child: Text('Уведомления и мотивация')),
                       PopupMenuItem(value: 'pin', child: Text('Настройка PIN-кода')),
                       PopupMenuItem(value: 'export', child: Text('Экспорт бэкапа (JSON)')),
@@ -369,7 +492,6 @@ class _AppShellState extends State<AppShell> {
             ],
           ),
           const SizedBox(height: 10),
-          // Clean glass tab pills replacing heavy left sidebar
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -383,14 +505,9 @@ class _AppShellState extends State<AppShell> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                       decoration: BoxDecoration(
-                        gradient: active
-                            ? const LinearGradient(colors: [AppColors.accentPeach, Color(0xFFE07A5F)])
-                            : null,
-                        color: active ? null : AppColors.bgDeep.withOpacity(0.5),
+                        color: active ? accent : AppColors.bgDeep.withOpacity(0.5),
                         borderRadius: BorderRadius.circular(99),
-                        border: Border.all(
-                          color: active ? AppColors.accentPeach : AppColors.borderMuted.withOpacity(0.4),
-                        ),
+                        border: Border.all(color: active ? accent : AppColors.borderMuted.withOpacity(0.4)),
                       ),
                       child: Text(
                         tabs[i],
@@ -434,9 +551,47 @@ class _AppShellState extends State<AppShell> {
       ),
     );
 
-    return MediaQuery(
-      data: mq.copyWith(textScaler: TextScaler.linear(_uiScale)),
-      child: Scaffold(body: shellBody),
+    // Keyboard Ctrl +/-/0 + Mouse Ctrl+Wheel + Touchpad/Touch Pinch-to-Zoom
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.equal, control: true): () => _zoomBy(0.05),
+        const SingleActivator(LogicalKeyboardKey.numpadAdd, control: true): () => _zoomBy(0.05),
+        const SingleActivator(LogicalKeyboardKey.minus, control: true): () => _zoomBy(-0.05),
+        const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true): () => _zoomBy(-0.05),
+        const SingleActivator(LogicalKeyboardKey.digit0, control: true): () => _setScale(1.0),
+        const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () => _setScale(1.0),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Listener(
+          onPointerSignal: (event) {
+            if (event is PointerScrollEvent && HardwareKeyboard.instance.isControlPressed) {
+              _zoomBy(event.scrollDelta.dy < 0 ? 0.05 : -0.05);
+            }
+          },
+          child: GestureDetector(
+            onScaleStart: (_) => _pinchBaseScale = _uiScale,
+            onScaleUpdate: (details) {
+              if ((details.scale - 1.0).abs() > 0.02) {
+                _setScale(_pinchBaseScale * details.scale);
+              }
+            },
+            child: MediaQuery(
+              data: mq.copyWith(textScaler: TextScaler.linear(_uiScale)),
+              child: Scaffold(
+                body: shellBody,
+                floatingActionButton: FloatingActionButton(
+                  onPressed: _openQuickAddMenu,
+                  backgroundColor: accent,
+                  foregroundColor: const Color(0xFF161E2F),
+                  tooltip: 'Быстрое действие',
+                  child: const Icon(Icons.add),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

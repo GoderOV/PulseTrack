@@ -20,7 +20,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
   final _hScrollCtrl = ScrollController();
 
   String _category = 'Здоровье';
-  bool _weekMode = true; // Default: compact current week without horizontal scroll
+  String _viewType = 'cards'; // 'cards' (@dayrise.app style) | 'week' | 'month'
   int _selectedWeekOffset = 0;
   List<Habit> _habits = [];
   Map<String, Set<int>> _logs = {};
@@ -78,18 +78,19 @@ class _HabitsScreenState extends State<HabitsScreen> {
     });
   }
 
+  List<DateTime> _buildWeekDays() {
+    final now = DateTime.now();
+    final base = (now.year == widget.year && now.month == widget.month) ? now : DateTime(widget.year, widget.month, 1);
+    final monday = base.subtract(Duration(days: (base.weekday - 1) % 7)).add(Duration(days: _selectedWeekOffset * 7));
+    return List.generate(7, (i) => monday.add(Duration(days: i)));
+  }
+
   List<DateTime> _buildVisibleDays() {
-    if (_weekMode) {
-      final now = DateTime.now();
-      final base = (now.year == widget.year && now.month == widget.month)
-          ? now
-          : DateTime(widget.year, widget.month, 1);
-      final monday = base.subtract(Duration(days: (base.weekday - 1) % 7)).add(Duration(days: _selectedWeekOffset * 7));
-      return List.generate(7, (i) => monday.add(Duration(days: i)));
-    } else {
+    if (_viewType == 'month') {
       final days = DateTime(widget.year, widget.month + 1, 0).day;
       return List.generate(days, (i) => DateTime(widget.year, widget.month, i + 1));
     }
+    return _buildWeekDays();
   }
 
   @override
@@ -97,8 +98,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
     if (_loading) return const Center(child: CircularProgressIndicator());
 
     final visibleDays = _buildVisibleDays();
+    final weekDays = _buildWeekDays();
     final now = DateTime.now();
     final todayKey = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final accent = AppColors.dynamicAccent;
 
     final card = Container(
       decoration: AppColors.glassCard(),
@@ -112,37 +115,15 @@ class _HabitsScreenState extends State<HabitsScreen> {
             spacing: 12,
             runSpacing: 10,
             children: [
-              const Text('Трекер привычек', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: true, label: Text('Неделя')),
-                      ButtonSegment(value: false, label: Text('Весь месяц')),
-                    ],
-                    selected: {_weekMode},
-                    onSelectionChanged: (s) => setState(() => _weekMode = s.first),
-                  ),
-                  if (_weekMode) ...[
-                    IconButton(
-                      icon: const Icon(Icons.chevron_left),
-                      tooltip: 'Предыдущая неделя',
-                      onPressed: () => setState(() => _selectedWeekOffset--),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.today, size: 18),
-                      tooltip: 'Текущая неделя',
-                      onPressed: () => setState(() => _selectedWeekOffset = 0),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.chevron_right),
-                      tooltip: 'Следующая неделя',
-                      onPressed: () => setState(() => _selectedWeekOffset++),
-                    ),
-                  ],
+              const Text('Привычки', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'cards', label: Text('Карточки')),
+                  ButtonSegment(value: 'week', label: Text('Неделя')),
+                  ButtonSegment(value: 'month', label: Text('Месяц')),
                 ],
+                selected: {_viewType},
+                onSelectionChanged: (s) => setState(() => _viewType = s.first),
               ),
             ],
           ),
@@ -179,16 +160,143 @@ class _HabitsScreenState extends State<HabitsScreen> {
               padding: EdgeInsets.symmetric(vertical: 20),
               child: Text('Список привычек пуст. Добавьте первую выше.', style: TextStyle(color: AppColors.textSecondary)),
             )
+          else if (_viewType == 'cards')
+            // Progress-filled Habit Cards (@dayrise.app / @pomodorohero style)
+            Column(
+              children: _habits.map((h) {
+                final doneToday = _logs[todayKey]?.contains(h.id) ?? false;
+                int weekDone = 0;
+                for (final dt in weekDays) {
+                  final k = '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+                  if (_logs[k]?.contains(h.id) ?? false) weekDone++;
+                }
+                final pct = weekDone / 7.0;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: AppColors.bgDeep.withOpacity(0.55),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: doneToday ? accent.withOpacity(0.7) : AppColors.borderMuted.withOpacity(0.35),
+                    ),
+                  ),
+                  child: Stack(
+                    children: [
+                      // Soft progress background fill
+                      Positioned.fill(
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: pct.clamp(0.0, 1.0),
+                          child: Container(color: accent.withOpacity(0.14)),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 8,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                InkWell(
+                                  onTap: () => _toggle(todayKey, h.id!),
+                                  borderRadius: BorderRadius.circular(99),
+                                  child: Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                      color: doneToday ? accent : Colors.transparent,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: doneToday ? accent : AppColors.borderMuted),
+                                    ),
+                                    child: Icon(
+                                      Icons.check,
+                                      size: 17,
+                                      color: doneToday ? const Color(0xFF161E2F) : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(h.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                                    Text('${h.category} • $weekDone/7 на этой неделе',
+                                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ...weekDays.map((dt) {
+                                  final k = '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+                                  final ok = _logs[k]?.contains(h.id) ?? false;
+                                  final isToday = k == todayKey;
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 2.5),
+                                    child: Tooltip(
+                                      message: '${dt.day} ${_weekdays[(dt.weekday - 1) % 7]}',
+                                      child: InkWell(
+                                        onTap: () => _toggle(k, h.id!),
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Container(
+                                          width: 22,
+                                          height: 22,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: ok ? accent : AppColors.bgSurface.withOpacity(0.8),
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: isToday ? AppColors.textPrimary : AppColors.borderMuted.withOpacity(0.35),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            _weekdays[(dt.weekday - 1) % 7][0],
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: ok ? const Color(0xFF161E2F) : AppColors.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 16, color: AppColors.textSecondary),
+                                  tooltip: 'Удалить привычку',
+                                  onPressed: () => _deleteHabit(h.id!),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            )
           else
+            // Week or Month Matrix Table
             Scrollbar(
               controller: _hScrollCtrl,
-              thumbVisibility: !_weekMode,
+              thumbVisibility: _viewType == 'month',
               child: SingleChildScrollView(
                 controller: _hScrollCtrl,
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.only(bottom: 10),
                 child: DataTable(
-                  columnSpacing: _weekMode ? 18 : 10,
+                  columnSpacing: _viewType == 'week' ? 18 : 10,
                   headingRowHeight: 50,
                   headingRowColor: WidgetStateProperty.all(AppColors.bgElevated.withOpacity(0.55)),
                   columns: [
@@ -203,16 +311,16 @@ class _HabitsScreenState extends State<HabitsScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                             decoration: isToday
                                 ? BoxDecoration(
-                                    color: AppColors.accentPeach.withOpacity(0.2),
+                                    color: accent.withOpacity(0.2),
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: AppColors.accentPeach.withOpacity(0.7)),
+                                    border: Border.all(color: accent.withOpacity(0.7)),
                                   )
                                 : null,
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text('${dt.day}', style: TextStyle(fontWeight: FontWeight.w700, color: isToday ? AppColors.accentPeach : AppColors.textPrimary)),
-                                Text(wd, style: TextStyle(fontSize: 10, color: isToday ? AppColors.accentPeach : AppColors.textSecondary)),
+                                Text('${dt.day}', style: TextStyle(fontWeight: FontWeight.w700, color: isToday ? accent : AppColors.textPrimary)),
+                                Text(wd, style: TextStyle(fontSize: 10, color: isToday ? accent : AppColors.textSecondary)),
                               ],
                             ),
                           );
@@ -258,13 +366,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
                                   width: 26,
                                   height: 26,
                                   decoration: BoxDecoration(
-                                    gradient: checked
-                                        ? const LinearGradient(colors: [AppColors.accentPeach, Color(0xFFE07A5F)])
-                                        : null,
-                                    color: checked ? null : AppColors.bgDeep.withOpacity(0.75),
+                                    color: checked ? accent : AppColors.bgDeep.withOpacity(0.75),
                                     borderRadius: BorderRadius.circular(7),
                                     border: Border.all(
-                                      color: checked ? AppColors.accentPeach : AppColors.borderMuted.withOpacity(0.5),
+                                      color: checked ? accent : AppColors.borderMuted.withOpacity(0.5),
                                     ),
                                   ),
                                   child: checked ? const Icon(Icons.check, size: 16, color: Color(0xFF161E2F)) : null,

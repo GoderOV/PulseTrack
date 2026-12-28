@@ -1,5 +1,23 @@
 import 'package:flutter/material.dart';
 
+enum AppAccent {
+  peach('Персиковый', Color(0xFFFFA586)),
+  mint('Мятный', Color(0xFF8EB69B)),
+  lime('Неоновый лайм', Color(0xFFA3E635)),
+  cobalt('Кобальт', Color(0xFF4F86F7));
+
+  final String label;
+  final Color color;
+  const AppAccent(this.label, this.color);
+
+  static AppAccent fromName(String? name) {
+    for (final a in values) {
+      if (a.name == name) return a;
+    }
+    return AppAccent.peach;
+  }
+}
+
 class AppColors {
   static const Color bgDeep = Color(0xFF051F20);
   static const Color bgDeepIndigo = Color(0xFF161E2F);
@@ -16,6 +34,9 @@ class AppColors {
   static const Color textPrimary = Color(0xFFDAF1DE);
   static const Color textSecondary = Color(0xFF8EB69B);
 
+  // Dynamic primary accent updated via AppTheme.setAccent
+  static Color dynamicAccent = accentPeach;
+
   static const Color accentBlue = accentPeach;
   static const Color accentGreen = Color(0xFF34D399);
   static const Color sleepEmpty = Color(0xFF102A28);
@@ -28,21 +49,22 @@ class AppColors {
 
   static BoxDecoration glassCard({bool highlight = false}) {
     return BoxDecoration(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(20),
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: highlight
-            ? [bgElevated.withOpacity(0.78), bgCard.withOpacity(0.72)]
+            ? [bgElevated.withOpacity(0.82), bgCard.withOpacity(0.74)]
             : [bgSurface.withOpacity(0.76), bgDeepIndigo.withOpacity(0.62)],
       ),
       border: Border.all(
-        color: highlight ? accentPeach.withOpacity(0.45) : borderMuted.withOpacity(0.45),
+        color: highlight ? dynamicAccent.withOpacity(0.45) : borderMuted.withOpacity(0.42),
+        width: 1,
       ),
       boxShadow: [
         BoxShadow(
-          color: Colors.black.withOpacity(0.22),
-          blurRadius: 16,
+          color: Colors.black.withOpacity(0.24),
+          blurRadius: 18,
           offset: const Offset(0, 6),
         ),
       ],
@@ -51,14 +73,15 @@ class AppColors {
 }
 
 class AppTheme {
-  static ThemeData get darkTheme {
+  static ThemeData buildTheme(Color accent) {
+    AppColors.dynamicAccent = accent;
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: Colors.transparent,
-      colorScheme: const ColorScheme.dark(
+      colorScheme: ColorScheme.dark(
         surface: AppColors.bgSurface,
-        primary: AppColors.accentPeach,
+        primary: accent,
         secondary: AppColors.accentMint,
         onSurface: AppColors.textPrimary,
       ),
@@ -67,23 +90,23 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: AppColors.borderMuted.withOpacity(0.42)),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.accentPeach,
+          backgroundColor: accent,
           foregroundColor: const Color(0xFF161E2F),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.textPrimary,
           side: BorderSide(color: AppColors.borderMuted.withOpacity(0.65)),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -93,16 +116,16 @@ class AppTheme {
         hintStyle: TextStyle(color: AppColors.textSecondary.withOpacity(0.75), fontSize: 13),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.borderMuted),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: AppColors.borderMuted.withOpacity(0.55)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.accentPeach, width: 1.5),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: accent, width: 1.5),
         ),
       ),
       textTheme: const TextTheme(

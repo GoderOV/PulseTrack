@@ -142,7 +142,61 @@ class _SleepScreenState extends State<SleepScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
+              // Current Week Sleep Strip (Somnia / Sleep Cycle style)
+              Builder(builder: (_) {
+                final now = DateTime.now();
+                final monday = now.subtract(Duration(days: (now.weekday - 1) % 7));
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgDeep.withOpacity(0.55),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.borderMuted.withOpacity(0.35)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: List.generate(7, (i) {
+                      final dt = monday.add(Duration(days: i));
+                      final key = '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+                      final lvl = _sleepMap[key];
+                      final isToday = key == todayKey;
+                      return InkWell(
+                        onTap: () => _pickSleepLevel(key),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                          child: Column(
+                            children: [
+                              Text(_weekdaysShort[i], style: TextStyle(fontSize: 10.5, color: isToday ? AppColors.dynamicAccent : AppColors.textSecondary)),
+                              const SizedBox(height: 5),
+                              Container(
+                                width: 28,
+                                height: 28,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: lvl?.color ?? AppColors.sleepEmpty,
+                                  shape: BoxShape.circle,
+                                  border: isToday ? Border.all(color: AppColors.dynamicAccent, width: 2) : null,
+                                ),
+                                child: Text(
+                                  '${dt.day}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: lvl != null ? Colors.black.withOpacity(0.85) : AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                );
+              }),
+              const SizedBox(height: 14),
               Wrap(
                 spacing: 14,
                 runSpacing: 8,
