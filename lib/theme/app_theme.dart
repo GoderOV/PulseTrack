@@ -25,7 +25,7 @@ class AppTheme {
         secondary: AppColors.accentGreen,
         onSurface: AppColors.textPrimary,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: AppColors.bgSurface,
         elevation: 0,
         margin: EdgeInsets.zero,
