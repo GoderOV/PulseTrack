@@ -33,7 +33,7 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
 
   bool _checkedPin = false;
   bool _unlocked = false;
-  AppAccent _accent = AppAccent.peach;
+  AppAccent _accent = AppAccent.white;
 
   @override
   void initState() {
@@ -104,9 +104,35 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _loadPrefs();
+    HardwareKeyboard.instance.addHandler(_handleGlobalKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService.instance.askOnFirstLaunch(context);
     });
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKey);
+    super.dispose();
+  }
+
+  bool _handleGlobalKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (!HardwareKeyboard.instance.isControlPressed) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.equal || key == LogicalKeyboardKey.add || key == LogicalKeyboardKey.numpadAdd) {
+      _zoomBy(0.05);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.minus || key == LogicalKeyboardKey.numpadSubtract) {
+      _zoomBy(-0.05);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) {
+      _setScale(1.0);
+      return true;
+    }
+    return false;
   }
 
   Future<void> _loadPrefs() async {
@@ -551,43 +577,38 @@ class _AppShellState extends State<AppShell> {
       ),
     );
 
-    // Keyboard Ctrl +/-/0 + Mouse Ctrl+Wheel + Touchpad/Touch Pinch-to-Zoom
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.equal, control: true): () => _zoomBy(0.05),
-        const SingleActivator(LogicalKeyboardKey.numpadAdd, control: true): () => _zoomBy(0.05),
-        const SingleActivator(LogicalKeyboardKey.minus, control: true): () => _zoomBy(-0.05),
-        const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true): () => _zoomBy(-0.05),
-        const SingleActivator(LogicalKeyboardKey.digit0, control: true): () => _setScale(1.0),
-        const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () => _setScale(1.0),
+    // Global Keyboard Ctrl +/-/0 + Mouse Ctrl+Wheel + Windows Touchpad Pinch-to-Zoom
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerSignal: (event) {
+        if (event is PointerScrollEvent && HardwareKeyboard.instance.isControlPressed) {
+          _zoomBy(event.scrollDelta.dy < 0 ? 0.05 : -0.05);
+        }
       },
-      child: Focus(
-        autofocus: true,
-        child: Listener(
-          onPointerSignal: (event) {
-            if (event is PointerScrollEvent && HardwareKeyboard.instance.isControlPressed) {
-              _zoomBy(event.scrollDelta.dy < 0 ? 0.05 : -0.05);
-            }
-          },
-          child: GestureDetector(
-            onScaleStart: (_) => _pinchBaseScale = _uiScale,
-            onScaleUpdate: (details) {
-              if ((details.scale - 1.0).abs() > 0.02) {
-                _setScale(_pinchBaseScale * details.scale);
-              }
-            },
-            child: MediaQuery(
-              data: mq.copyWith(textScaler: TextScaler.linear(_uiScale)),
-              child: Scaffold(
-                body: shellBody,
-                floatingActionButton: FloatingActionButton(
-                  onPressed: _openQuickAddMenu,
-                  backgroundColor: accent,
-                  foregroundColor: const Color(0xFF161E2F),
-                  tooltip: 'Быстрое действие',
-                  child: const Icon(Icons.add),
-                ),
-              ),
+      onPointerPanZoomStart: (_) => _pinchBaseScale = _uiScale,
+      onPointerPanZoomUpdate: (event) {
+        if ((event.scale - 1.0).abs() > 0.02) {
+          _setScale(_pinchBaseScale * event.scale);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onScaleStart: (_) => _pinchBaseScale = _uiScale,
+        onScaleUpdate: (details) {
+          if (details.pointerCount >= 2 && (details.scale - 1.0).abs() > 0.02) {
+            _setScale(_pinchBaseScale * details.scale);
+          }
+        },
+        child: MediaQuery(
+          data: mq.copyWith(textScaler: TextScaler.linear(_uiScale)),
+          child: Scaffold(
+            body: shellBody,
+            floatingActionButton: FloatingActionButton(
+              onPressed: _openQuickAddMenu,
+              backgroundColor: accent,
+              foregroundColor: accent.computeLuminance() > 0.5 ? const Color(0xFF0A0A0A) : Colors.white,
+              tooltip: 'Быстрое действие',
+              child: const Icon(Icons.add),
             ),
           ),
         ),
