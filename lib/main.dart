@@ -324,21 +324,23 @@ class _AppShellState extends State<AppShell> {
                     },
                   ),
                   // UI Scale Selector
-                  DropdownButton<double>(
-                    value: _uiScale,
-                    dropdownColor: AppColors.bgElevated,
-                    underline: const SizedBox.shrink(),
-                    tooltip: 'Масштаб интерфейса',
-                    items: const [
-                      DropdownMenuItem(value: 0.85, child: Text('85%')),
-                      DropdownMenuItem(value: 0.95, child: Text('95%')),
-                      DropdownMenuItem(value: 1.0, child: Text('100%')),
-                      DropdownMenuItem(value: 1.15, child: Text('115%')),
-                      DropdownMenuItem(value: 1.25, child: Text('125%')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) _setScale(v);
-                    },
+                  Tooltip(
+                    message: 'Масштаб интерфейса',
+                    child: DropdownButton<double>(
+                      value: _uiScale,
+                      dropdownColor: AppColors.bgElevated,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 0.85, child: Text('85%')),
+                        DropdownMenuItem(value: 0.95, child: Text('95%')),
+                        DropdownMenuItem(value: 1.0, child: Text('100%')),
+                        DropdownMenuItem(value: 1.15, child: Text('115%')),
+                        DropdownMenuItem(value: 1.25, child: Text('125%')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) _setScale(v);
+                      },
+                    ),
                   ),
                   if (!isMobile)
                     OutlinedButton.icon(
