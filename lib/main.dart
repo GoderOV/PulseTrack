@@ -31,13 +31,11 @@ class PulseTrackApp extends StatefulWidget {
 }
 
 class _PulseTrackAppState extends State<PulseTrackApp> {
-  static const _accentPrefKey = 'pulsetrack_accent';
   static const _darkPrefKey = 'pulsetrack_is_dark';
 
   bool _checkedPin = false;
   bool _unlocked = false;
-  bool _isDark = false; // Crisp alabaster light theme matching @10019.8 Reel
-  AppAccent _accent = AppAccent.coral;
+  bool _isDark = false; // Crisp stone-ground light mode matching Talmo demo
 
   @override
   void initState() {
@@ -47,22 +45,14 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
 
   Future<void> _initApp() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedAccent = AppAccent.fromName(prefs.getString(_accentPrefKey));
     final savedDark = prefs.getBool(_darkPrefKey) ?? false;
     final has = await PinService.hasPin();
     if (!mounted) return;
     setState(() {
-      _accent = savedAccent;
       _isDark = savedDark;
       _checkedPin = true;
       _unlocked = !has;
     });
-  }
-
-  Future<void> _changeAccent(AppAccent next) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_accentPrefKey, next.name);
-    setState(() => _accent = next);
   }
 
   Future<void> _toggleTheme() async {
@@ -77,16 +67,11 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
     return MaterialApp(
       title: 'PulseTrack',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.buildTheme(isDark: _isDark, accent: _accent.color),
+      theme: AppTheme.buildTheme(isDark: _isDark, accent: _isDark ? const Color(0xFFE0E0E0) : const Color(0xFF0A0A0A)),
       home: !_checkedPin
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : (_unlocked
-              ? AppShell(
-                  isDark: _isDark,
-                  onToggleTheme: _toggleTheme,
-                  currentAccent: _accent,
-                  onAccentChanged: _changeAccent,
-                )
+              ? AppShell(isDark: _isDark, onToggleTheme: _toggleTheme)
               : PinLockScreen(onUnlocked: () => setState(() => _unlocked = true))),
     );
   }
@@ -95,16 +80,8 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
 class AppShell extends StatefulWidget {
   final bool isDark;
   final VoidCallback onToggleTheme;
-  final AppAccent currentAccent;
-  final ValueChanged<AppAccent> onAccentChanged;
 
-  const AppShell({
-    super.key,
-    required this.isDark,
-    required this.onToggleTheme,
-    required this.currentAccent,
-    required this.onAccentChanged,
-  });
+  const AppShell({super.key, required this.isDark, required this.onToggleTheme});
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -245,9 +222,7 @@ class _AppShellState extends State<AppShell> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Удалить все данные?'),
-        content: const Text(
-          'Все привычки, сон, тренировки, замеры тела, вода, питание и задачи будут безвозвратно удалены с этого устройства.',
-        ),
+        content: const Text('Все привычки, сон, тренировки, замеры тела, вода, питание и задачи будут удалены с этого устройства.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
           FilledButton(
@@ -364,9 +339,9 @@ class _AppShellState extends State<AppShell> {
 
     await showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(22),
         child: Wrap(
           spacing: 10,
           runSpacing: 10,
@@ -392,7 +367,7 @@ class _AppShellState extends State<AppShell> {
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.calendar_today, size: 18),
-              label: const Text('Задача'),
+              label: const Text('Новая задача'),
               onPressed: () {
                 Navigator.pop(ctx);
                 setState(() => _tabIndex = 1);
@@ -412,14 +387,45 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  Widget _roundIconBtn(PlannerColors c, IconData icon, String tooltip, VoidCallback onTap) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(99),
+        child: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: c.raised,
+            shape: BoxShape.circle,
+            border: Border.all(color: c.border),
+            boxShadow: c.shadow,
+          ),
+          child: Icon(icon, size: 18, color: c.ink),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = PlannerColors.of(context);
     final mq = MediaQuery.of(context);
-    final isMobile = mq.size.width < 768;
+    final width = mq.size.width;
+    final isMobile = width < 760;
+    final compactNav = width < 1240;
     final effectiveVertical = isMobile || _isVerticalDesktop;
 
-    const tabs = ['Сегодня', 'Календарь', 'Привычки', 'Сон 365', 'Спорт', 'Параметры', 'Итоги'];
+    const navItems = [
+      (icon: Icons.grid_view_rounded, label: 'Сегодня'),
+      (icon: Icons.calendar_today_outlined, label: 'Календарь'),
+      (icon: Icons.check_box_outlined, label: 'Привычки'),
+      (icon: Icons.bedtime_outlined, label: 'Сон 365'),
+      (icon: Icons.fitness_center, label: 'Спорт'),
+      (icon: Icons.monitor_weight_outlined, label: 'Параметры'),
+      (icon: Icons.bar_chart_rounded, label: 'Итоги'),
+    ];
 
     final screens = [
       DashboardScreen(
@@ -440,178 +446,158 @@ class _AppShellState extends State<AppShell> {
       SummaryScreen(key: ValueKey('sum_$_refreshCounter'), year: _selectedYear, month: _selectedMonth),
     ];
 
-    // Persistent Top Navigation Bar matching @10019.8 Planner Reel
+    // Exact Talmo Sticky Top Bar (.top)
     final topBar = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      decoration: BoxDecoration(
-        color: c.surface,
-        border: Border(bottom: BorderSide(color: c.border)),
-      ),
+      color: c.bg,
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 28, vertical: 14),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180),
-          child: Column(
+          constraints: const BoxConstraints(maxWidth: 1480),
+          child: Row(
             children: [
+              // Brand circular mark (Talmo style)
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Minimalist coral-dot + ring logo
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 28,
-                        height: 20,
-                        child: Stack(
-                          alignment: Alignment.centerLeft,
-                          children: [
-                            Container(width: 9, height: 9, decoration: const BoxDecoration(color: PlannerColors.coral, shape: BoxShape.circle)),
-                            Positioned(
-                              left: 10,
-                              child: Container(
-                                width: 13,
-                                height: 13,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: c.muted.withOpacity(0.55), width: 2),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text('PulseTrack', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.ink)),
-                    ],
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: c.pillBg, shape: BoxShape.circle),
+                    child: Text('PT', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: c.pillFg, letterSpacing: -0.5)),
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DropdownButton<int>(
-                        value: _selectedMonth,
-                        dropdownColor: c.surface,
-                        underline: const SizedBox.shrink(),
-                        style: TextStyle(fontSize: 12.5, color: c.ink, fontWeight: FontWeight.w500),
-                        items: List.generate(12, (i) => DropdownMenuItem(value: i + 1, child: Text(_monthsRu[i]))),
-                        onChanged: (v) {
-                          if (v != null) setState(() => _selectedMonth = v);
-                        },
-                      ),
-                      const SizedBox(width: 4),
-                      DropdownButton<int>(
-                        value: _selectedYear,
-                        dropdownColor: c.surface,
-                        underline: const SizedBox.shrink(),
-                        style: TextStyle(fontSize: 12.5, color: c.ink, fontWeight: FontWeight.w500),
-                        items: [DateTime.now().year - 1, DateTime.now().year, DateTime.now().year + 1]
-                            .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setState(() => _selectedYear = v);
-                        },
-                      ),
-                      const SizedBox(width: 4),
-                      // Light / Dark theme toggle
-                      IconButton(
-                        tooltip: widget.isDark ? 'Светлая тема' : 'Тёмная тема',
-                        icon: Icon(widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, size: 18, color: c.ink),
-                        onPressed: widget.onToggleTheme,
-                      ),
-                      // Scale badge
-                      InkWell(
-                        onTap: () => _setScale(1.0),
-                        borderRadius: BorderRadius.circular(99),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(99)),
-                          child: Text('${(_uiScale * 100).round()}%', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.ink)),
-                        ),
-                      ),
-                      if (!isMobile) ...[
-                        const SizedBox(width: 4),
-                        IconButton(
-                          tooltip: _isVerticalDesktop ? 'Горизонтальный вид' : 'Вертикальный вид',
-                          icon: Icon(_isVerticalDesktop ? Icons.stay_current_portrait : Icons.stay_current_landscape, size: 18, color: c.ink),
-                          onPressed: _toggleDesktopLayout,
-                        ),
+                  if (!isMobile) ...[
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('PulseTrack', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: c.ink, letterSpacing: -0.4, height: 1.05)),
+                        Text('Personal OS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.muted)),
                       ],
-                      PopupMenuButton<String>(
-                        icon: Icon(Icons.more_horiz, color: c.ink),
-                        color: c.surface,
-                        onSelected: (v) {
-                          if (v == 'notif') _openNotificationSettings();
-                          if (v == 'pin') _openPinSettings();
-                          if (v == 'obsidian') _exportObsidian();
-                          if (v == 'export_ics') _exportIcs();
-                          if (v == 'import_ics') _importIcs();
-                          if (v == 'export') _exportBackup();
-                          if (v == 'import') _importBackup();
-                          if (v == 'delete_all') _confirmDeleteAllData();
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'notif', child: Text('Уведомления и мотивация')),
-                          PopupMenuItem(value: 'pin', child: Text('Настройка PIN-кода')),
-                          PopupMenuDivider(),
-                          PopupMenuItem(value: 'obsidian', child: Text('Экспорт в Obsidian (.md)')),
-                          PopupMenuItem(value: 'export_ics', child: Text('Экспорт календаря (.ics)')),
-                          PopupMenuItem(value: 'import_ics', child: Text('Импорт календаря (.ics)')),
-                          PopupMenuDivider(),
-                          PopupMenuItem(value: 'export', child: Text('Экспорт бэкапа (JSON)')),
-                          PopupMenuItem(value: 'import', child: Text('Импорт бэкапа (JSON)')),
-                          PopupMenuDivider(),
-                          PopupMenuItem(value: 'delete_all', child: Text('Удалить все мои данные', style: TextStyle(color: PlannerColors.coral))),
-                        ],
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 8),
-              // Horizontal pill tab bar (1:1 from Reel)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ...List.generate(tabs.length, (i) {
+              const Spacer(),
+
+              // Center Floating Pill Nav (.tnav) on desktop/tablet
+              if (!isMobile)
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: c.raised,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: c.border),
+                    boxShadow: c.shadow,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(navItems.length, (i) {
                       final active = _tabIndex == i;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
+                      final item = navItems[i];
+                      return Tooltip(
+                        message: item.label,
                         child: InkWell(
                           onTap: () => setState(() => _tabIndex = i),
                           borderRadius: BorderRadius.circular(99),
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 280),
+                            duration: const Duration(milliseconds: 300),
                             curve: Curves.easeOutExpo,
-                            padding: EdgeInsets.symmetric(horizontal: active ? 16 : 13, vertical: 6),
+                            height: 40,
+                            padding: EdgeInsets.symmetric(horizontal: compactNav ? 12 : (active ? 16 : 13)),
                             decoration: BoxDecoration(
                               color: active ? c.pillBg : Colors.transparent,
                               borderRadius: BorderRadius.circular(99),
                             ),
-                            child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 220),
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                                color: active ? c.pillFg : c.muted,
-                              ),
-                              child: Text(tabs[i]),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(item.icon, size: 17, color: active ? c.pillFg : c.ink),
+                                if (!compactNav) ...[
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    item.label,
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: active ? c.pillFg : c.ink),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ),
                       );
                     }),
-                    const SizedBox(width: 6),
-                    InkWell(
-                      onTap: _openQuickAddMenu,
-                      borderRadius: BorderRadius.circular(99),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(99)),
-                        child: Text('+ Быстро', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.ink)),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
+
+              const Spacer(),
+
+              // Right utility cluster (42px circular buttons + "+ Новое" primary pill)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _roundIconBtn(
+                    c,
+                    widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                    widget.isDark ? 'Светлая тема' : 'Тёмная тема',
+                    widget.onToggleTheme,
+                  ),
+                  const SizedBox(width: 8),
+                  if (!isMobile) ...[
+                    _roundIconBtn(
+                      c,
+                      _isVerticalDesktop ? Icons.stay_current_portrait : Icons.stay_current_landscape,
+                      _isVerticalDesktop ? 'Горизонтально' : 'Вертикально',
+                      _toggleDesktopLayout,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  PopupMenuButton<String>(
+                    color: c.raised,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: c.raised,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.border),
+                        boxShadow: c.shadow,
+                      ),
+                      child: Icon(Icons.more_horiz, size: 18, color: c.ink),
+                    ),
+                    onSelected: (v) {
+                      if (v == 'notif') _openNotificationSettings();
+                      if (v == 'pin') _openPinSettings();
+                      if (v == 'obsidian') _exportObsidian();
+                      if (v == 'export_ics') _exportIcs();
+                      if (v == 'import_ics') _importIcs();
+                      if (v == 'export') _exportBackup();
+                      if (v == 'import') _importBackup();
+                      if (v == 'delete_all') _confirmDeleteAllData();
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(enabled: false, child: Text('Масштаб: ${(_uiScale * 100).round()}% (Ctrl +/-/0)', style: TextStyle(fontSize: 12, color: c.muted))),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(value: 'notif', child: Text('Уведомления и мотивация')),
+                      const PopupMenuItem(value: 'pin', child: Text('Настройка PIN-кода')),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(value: 'obsidian', child: Text('Экспорт в Obsidian (.md)')),
+                      const PopupMenuItem(value: 'export_ics', child: Text('Экспорт календаря (.ics)')),
+                      const PopupMenuItem(value: 'import_ics', child: Text('Импорт календаря (.ics)')),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(value: 'export', child: Text('Экспорт бэкапа (JSON)')),
+                      const PopupMenuItem(value: 'import', child: Text('Импорт бэкапа (JSON)')),
+                      const PopupMenuDivider(),
+                      PopupMenuItem(value: 'delete_all', child: Text('Удалить все мои данные', style: TextStyle(color: c.bad))),
+                    ],
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: _openQuickAddMenu,
+                    icon: const Icon(Icons.add, size: 17),
+                    label: Text(isMobile ? 'Новое' : '+ Новое'.replaceAll('+ ', '')),
+                  ),
+                ],
               ),
             ],
           ),
@@ -619,39 +605,27 @@ class _AppShellState extends State<AppShell> {
       ),
     );
 
-    final body = Container(
-      color: c.bg,
-      child: SafeArea(
-        child: Column(
-          children: [
-            topBar,
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 240),
-                switchInCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(anim),
-                    child: child,
-                  ),
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey('tab_$_tabIndex'),
-                  child: _isVerticalDesktop && !isMobile
-                      ? Center(
-                          child: Container(
-                            constraints: const BoxConstraints(maxWidth: 580),
-                            decoration: BoxDecoration(border: Border.symmetric(vertical: BorderSide(color: c.border))),
-                            child: screens[_tabIndex],
-                          ),
-                        )
-                      : screens[_tabIndex],
-                ),
-              ),
-            ),
-          ],
+    final mainContent = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 280),
+      switchInCurve: Curves.easeOutCubic,
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0, 0.025), end: Offset.zero).animate(anim),
+          child: child,
         ),
+      ),
+      child: KeyedSubtree(
+        key: ValueKey('tab_$_tabIndex'),
+        child: _isVerticalDesktop && !isMobile
+            ? Center(
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 580),
+                  decoration: BoxDecoration(border: Border.symmetric(vertical: BorderSide(color: c.border))),
+                  child: screens[_tabIndex],
+                ),
+              )
+            : screens[_tabIndex],
       ),
     );
 
@@ -668,7 +642,53 @@ class _AppShellState extends State<AppShell> {
       },
       child: MediaQuery(
         data: mq.copyWith(textScaler: TextScaler.linear(_uiScale)),
-        child: Scaffold(body: body),
+        child: Scaffold(
+          backgroundColor: c.bg,
+          body: SafeArea(
+            child: Column(
+              children: [
+                topBar,
+                Expanded(child: mainContent),
+              ],
+            ),
+          ),
+          // Talmo mobile floating bottom pill dock (.tabbar)
+          bottomNavigationBar: isMobile
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: Container(
+                    height: 60,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: c.raised,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: c.border),
+                      boxShadow: c.shadow,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [0, 1, 2, 4, 6].map((idx) {
+                        final active = _tabIndex == idx;
+                        final item = navItems[idx];
+                        return InkWell(
+                          onTap: () => setState(() => _tabIndex = idx),
+                          borderRadius: BorderRadius.circular(18),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 240),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: active ? c.pillBg : Colors.transparent,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Icon(item.icon, size: 20, color: active ? c.pillFg : c.ink),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                )
+              : null,
+        ),
       ),
     );
   }
