@@ -119,11 +119,13 @@ jobs:
           if ! grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml; then
             sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' android/app/src/main/AndroidManifest.xml
           fi
-          # Enable core library desugaring required by flutter_local_notifications
+          # Enable core library desugaring and compileSdk 36 for Android plugins
           if [ -f "android/app/build.gradle.kts" ]; then
+            sed -i 's|compileSdk = flutter.compileSdkVersion|compileSdk = 36|' android/app/build.gradle.kts
             sed -i 's|compileOptions {|compileOptions {\n        isCoreLibraryDesugaringEnabled = true|' android/app/build.gradle.kts
             echo -e '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}' >> android/app/build.gradle.kts
           elif [ -f "android/app/build.gradle" ]; then
+            sed -i 's|compileSdk = flutter.compileSdkVersion|compileSdk = 36|' android/app/build.gradle
             sed -i 's|compileOptions {|compileOptions {\n        coreLibraryDesugaringEnabled true|' android/app/build.gradle
             echo -e '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}' >> android/app/build.gradle
           fi
