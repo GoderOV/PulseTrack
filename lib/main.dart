@@ -579,19 +579,22 @@ class _AppShellState extends State<AppShell> {
                         child: InkWell(
                           onTap: () => setState(() => _tabIndex = i),
                           borderRadius: BorderRadius.circular(99),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeOutExpo,
+                            padding: EdgeInsets.symmetric(horizontal: active ? 16 : 13, vertical: 6),
                             decoration: BoxDecoration(
                               color: active ? c.pillBg : Colors.transparent,
                               borderRadius: BorderRadius.circular(99),
                             ),
-                            child: Text(
-                              tabs[i],
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 220),
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                                 color: active ? c.pillFg : c.muted,
                               ),
+                              child: Text(tabs[i]),
                             ),
                           ),
                         ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/db_helper.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_widgets.dart';
 
 /// 1:1 port of the "Сегодня" Bento Dashboard from @10019.8 Planner Reel.
 class DashboardScreen extends StatefulWidget {
@@ -440,43 +441,67 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildSportCard(PlannerColors c, List<WorkoutEntry> dayWorkouts, double pct) {
     final totalYearPushups = _workoutsYear.where((w) => w.exercise == 'Отжимания').fold<int>(0, (s, w) => s + w.totalReps);
+    double chest = 0, core = 0, arms = 0, legs = 0;
+    for (final w in _workoutsYear) {
+      final ex = w.exercise.toLowerCase();
+      if (ex.contains('отжим') || ex.contains('жим') || ex.contains('брусь')) chest += 0.35;
+      if (ex.contains('пресс') || ex.contains('план')) core += 0.35;
+      if (ex.contains('подтяг') || ex.contains('тяг') || ex.contains('бицепс')) arms += 0.35;
+      if (ex.contains('присед') || ex.contains('бег') || ex.contains('станов')) legs += 0.35;
+    }
+
     return Container(
       decoration: c.card(),
       padding: const EdgeInsets.all(16),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Спорт', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c.ink)),
-              Text('${(pct * 100).round()}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PlannerColors.olive)),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Спорт', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c.ink)),
+                    Text('${(pct * 100).round()}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: PlannerColors.olive)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(value: pct, minHeight: 5, backgroundColor: c.surfaceAlt, color: PlannerColors.olive),
+                ),
+                const SizedBox(height: 10),
+                Text('Отжимания за год: $totalYearPushups', style: TextStyle(fontSize: 12, color: c.muted)),
+                const SizedBox(height: 6),
+                if (dayWorkouts.isEmpty)
+                  Text('Тренировка за день не записана', style: TextStyle(fontSize: 12, color: c.muted))
+                else
+                  ...dayWorkouts.take(3).map((w) => Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.check_circle, size: 15, color: PlannerColors.olive),
+                            const SizedBox(width: 6),
+                            Expanded(child: Text('${w.exercise} ${w.sets}×${w.reps}', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.ink))),
+                          ],
+                        ),
+                      )),
+                const SizedBox(height: 4),
+                if (widget.onNavigateToWorkouts != null)
+                  TextButton(onPressed: widget.onNavigateToWorkouts, child: const Text('Журнал →')),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(value: pct, minHeight: 5, backgroundColor: c.surfaceAlt, color: PlannerColors.olive),
+          const SizedBox(width: 10),
+          BodyMuscleHeatmap(
+            chestScore: chest,
+            coreScore: core,
+            armsScore: arms,
+            legsScore: legs,
+            height: 126,
           ),
-          const SizedBox(height: 12),
-          Text('Отжимания за год: $totalYearPushups', style: TextStyle(fontSize: 12, color: c.muted)),
-          const SizedBox(height: 8),
-          if (dayWorkouts.isEmpty)
-            Text('Тренировка за день ещё не записана', style: TextStyle(fontSize: 12, color: c.muted))
-          else
-            ...dayWorkouts.take(4).map((w) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check_circle, size: 16, color: PlannerColors.olive),
-                      const SizedBox(width: 6),
-                      Expanded(child: Text('${w.exercise} ${w.sets}×${w.reps}', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.ink))),
-                    ],
-                  ),
-                )),
-          const SizedBox(height: 6),
-          if (widget.onNavigateToWorkouts != null)
-            TextButton(onPressed: widget.onNavigateToWorkouts, child: const Text('Журнал тренировок →')),
         ],
       ),
     );
@@ -602,42 +627,78 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildWaterDropletsCard(PlannerColors c) {
     const totalDroplets = 8;
     final filledCount = (_waterMl / 250).floor().clamp(0, totalDroplets);
+    final pct = (_waterMl / _waterGoal).clamp(0.0, 1.0);
     return Container(
       decoration: c.card(),
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Вода', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c.ink)),
-              Text('$_waterMl / $_waterGoal мл', style: TextStyle(fontSize: 12, color: c.muted)),
-            ],
+          LiquidWaterGlass(
+            progress: pct,
+            width: 72,
+            height: 102,
+            waterColor: PlannerColors.sky,
+            glassBorderColor: c.muted,
           ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: List.generate(totalDroplets, (i) {
-              final active = i < filledCount;
-              return InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () async {
-                  final next = (i + 1) * 250;
-                  await _db.setWaterForDate(_keyOf(_selectedDay), next);
-                  setState(() => _waterMl = next);
-                },
-                child: Icon(
-                  active ? Icons.water_drop : Icons.water_drop_outlined,
-                  size: 30,
-                  color: active ? PlannerColors.sky : c.muted.withOpacity(0.45),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Вода', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c.ink)),
+                    Text('$_waterMl / $_waterGoal мл', style: TextStyle(fontSize: 12, color: c.muted)),
+                  ],
                 ),
-              );
-            }),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: List.generate(totalDroplets, (i) {
+                    final active = i < filledCount;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () async {
+                        final next = (i + 1) * 250;
+                        await _db.setWaterForDate(_keyOf(_selectedDay), next);
+                        setState(() => _waterMl = next);
+                      },
+                      child: Icon(
+                        active ? Icons.water_drop : Icons.water_drop_outlined,
+                        size: 24,
+                        color: active ? PlannerColors.sky : c.muted.withOpacity(0.42),
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () async {
+                        final next = (_waterMl + 250).clamp(0, 15000);
+                        await _db.setWaterForDate(_keyOf(_selectedDay), next);
+                        setState(() => _waterMl = next);
+                      },
+                      child: const Text('+250 мл'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () async {
+                        final next = (_waterMl - 250).clamp(0, 15000);
+                        await _db.setWaterForDate(_keyOf(_selectedDay), next);
+                        setState(() => _waterMl = next);
+                      },
+                      child: const Text('-250'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          Text('Нажми на капли (1 капля = 250 мл)', style: TextStyle(fontSize: 11.5, color: c.muted)),
         ],
       ),
     );

@@ -290,8 +290,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         onPressed: () async {
+                          final deleted = t;
                           await _db.deleteCalendarTask(t.id!);
                           await _selectDay(_selectedDate);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Удалено: ${deleted.title}'),
+                                action: SnackBarAction(
+                                  label: 'Отменить',
+                                  onPressed: () async {
+                                    await _db.addCalendarTask(CalendarTask(
+                                      date: deleted.date,
+                                      title: deleted.title,
+                                      isDone: deleted.isDone,
+                                      note: deleted.note,
+                                    ));
+                                    await _selectDay(_selectedDate);
+                                  },
+                                ),
+                              ),
+                            );
+                          }
                         },
                       ),
                     ],
