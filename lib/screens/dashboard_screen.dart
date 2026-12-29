@@ -589,13 +589,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           Row(
             children: [
-              Text('БАЛАНС ДНЯ', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: c.inkCardMuted)),
+              Text('БАЛАНС И ГОТОВНОСТЬ ДНЯ', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: c.inkCardMuted)),
               const Spacer(),
               const InfoIconButton(
                 inverted: true,
                 size: 20,
                 title: 'Баланс дня (вода, сон, ккал)',
-                summary: 'Живой стакан воды, интерактивный циферблат сна с ползунком и полоса питания.',
+                summary: 'Индекс готовности дня, живой стакан воды, интерактивный циферблат сна с ползунком и полоса питания.',
                 howToUse: [
                   'Нажимайте +250 или +500 мл при каждом стакане воды.',
                   'Перетащите ползунок на циферблате сна — цвет и запись в сетке 365 обновятся автоматически.',
@@ -606,21 +606,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              LiquidWaterGlass(progress: waterPct, width: 64, height: 92, waterColor: const Color(0xFF5FA2E3), glassBorderColor: c.inkCardMuted),
+              RadialTickGauge(
+                score: ((waterPct + (_sleepDialHours / 8.0).clamp(0.0, 1.0) + kcalPct) / 3 * 100).round(),
+                size: 98,
+                label: 'готовность',
+              ),
+              const SizedBox(width: 12),
+              LiquidWaterGlass(progress: waterPct, width: 58, height: 86, waterColor: const Color(0xFF5FA2E3), glassBorderColor: c.inkCardMuted),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('$_waterMl мл', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: c.inkCardText)),
-                    Text('из ${_profile.waterGoalMl} мл (${(waterPct * 100).round()}%)', style: TextStyle(fontSize: 12, color: c.inkCardMuted)),
+                    Text('$_waterMl мл', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: c.inkCardText)),
+                    Text('из ${_profile.waterGoalMl} мл (${(waterPct * 100).round()}%)', style: TextStyle(fontSize: 11.5, color: c.inkCardMuted)),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
                         ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: c.inkCardFill, foregroundColor: c.inkCard, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)), padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6), minimumSize: Size.zero),
+                          style: ElevatedButton.styleFrom(backgroundColor: c.inkCardFill, foregroundColor: c.inkCard, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), minimumSize: Size.zero),
                           onPressed: () => _setWater(_waterMl + 250),
                           child: const Text('+250', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5)),
                         ),

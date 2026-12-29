@@ -590,3 +590,95 @@ class _BurstPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BurstPainter oldDelegate) => oldDelegate.t != t;
 }
+
+/// Radial tick-mark score gauge (like "86 out of 100" in reference screenshot 132747).
+class RadialTickGauge extends StatelessWidget {
+  final int score;
+  final String label;
+  final double size;
+
+  const RadialTickGauge({
+    super.key,
+    required this.score,
+    this.label = 'из 100',
+    this.size = 132,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PlannerColors.of(context);
+    final clamped = score.clamp(0, 100);
+    final activeColor = clamped >= 70 ? c.good : (clamped >= 40 ? c.accentBlue : c.warn);
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: clamped.toDouble()),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOutCubic,
+      builder: (_, val, __) => SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _RadialTickPainter(
+            fraction: (val / 100.0).clamp(0.0, 1.0),
+            activeColor: activeColor,
+            inactiveColor: c.inkCardTrack,
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${val.round()}',
+                  style: TextStyle(
+                    fontSize: size * 0.27,
+                    fontWeight: FontWeight.w700,
+                    color: c.inkCardText,
+                    letterSpacing: -1,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(label, style: TextStyle(fontSize: 11, color: c.inkCardMuted, fontWeight: FontWeight.w500)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RadialTickPainter extends CustomPainter {
+  final double fraction;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  _RadialTickPainter({required this.fraction, required this.activeColor, required this.inactiveColor});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const totalTicks = 48;
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerR = size.width * 0.47;
+    final innerR = size.width * 0.37;
+    final activeTicks = (totalTicks * fraction).round();
+
+    for (int i = 0; i < totalTicks; i++) {
+      final angle = -math.pi / 2 + (2 * math.pi * i / totalTicks);
+      final isOn = i < activeTicks;
+      final p1 = Offset(center.dx + innerR * math.cos(angle), center.dy + innerR * math.sin(angle));
+      final p2 = Offset(center.dx + outerR * math.cos(angle), center.dy + outerR * math.sin(angle));
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..color = isOn ? activeColor : inactiveColor
+          ..strokeWidth = isOn ? 2.4 : 1.7
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RadialTickPainter oldDelegate) =>
+      oldDelegate.fraction != fraction || oldDelegate.activeColor != activeColor;
+}

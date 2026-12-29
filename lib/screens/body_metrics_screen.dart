@@ -411,7 +411,7 @@ class _BodyMetricsScreenState extends State<BodyMetricsScreen> {
                   value: _profile.activity,
                   dropdownColor: c.raised,
                   style: TextStyle(color: c.ink, fontSize: 12.8, fontWeight: FontWeight.w600),
-                  items: ActivityLevel.values.map((a) => DropdownMenuItem(value: a, child: Text('${a.label} (${a.factor})'))).toList(),
+                  items: ActivityLevel.values.map((a) => DropdownMenuItem(value: a, child: Text('${a.label} (${a.subtitle})'))).toList(),
                   onChanged: (v) {
                     if (v != null) {
                       _saveProfile(UserProfileSettings(

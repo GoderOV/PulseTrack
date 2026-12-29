@@ -834,6 +834,7 @@ class _AppShellState extends State<AppShell> {
         data: mq.copyWith(textScaler: TextScaler.linear(_uiScale)),
         child: Scaffold(
           backgroundColor: Colors.transparent,
+          extendBody: true,
           body: LiquidGlassBackdrop(
             child: SafeArea(
               child: Stack(
@@ -895,32 +896,32 @@ class _AppShellState extends State<AppShell> {
           ),
           bottomNavigationBar: isMobile
               ? Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                   child: GlassCard(
-                    radius: 22,
+                    radius: 26,
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: List.generate(navItems.length, (i) {
-                          final active = _tabIndex == i;
-                          final item = navItems[i];
-                          return Tooltip(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: List.generate(navItems.length, (i) {
+                        final active = _tabIndex == i;
+                        final item = navItems[i];
+                        return Expanded(
+                          child: Tooltip(
                             message: item.label,
                             child: InkWell(
                               onTap: () => setState(() => _tabIndex = i),
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(18),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 220),
-                                margin: const EdgeInsets.symmetric(horizontal: 3),
-                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                                decoration: BoxDecoration(color: active ? c.pillBg : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                                height: 42,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(color: active ? c.pillBg : Colors.transparent, borderRadius: BorderRadius.circular(18)),
                                 child: Icon(item.icon, size: 19, color: active ? c.pillFg : c.ink),
                               ),
                             ),
-                          );
-                        }),
-                      ),
+                          ),
+                        );
+                      }),
                     ),
                   ),
                 )

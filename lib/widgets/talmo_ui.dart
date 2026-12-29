@@ -36,28 +36,26 @@ class TalmoPageHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Stack(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 3,
-                        child: Container(
-                          height: 11,
-                          decoration: BoxDecoration(
-                            color: c.mark,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
                       Text(
                         title,
                         style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
                           color: c.ink,
-                          letterSpacing: -0.85,
+                          letterSpacing: -0.8,
                           height: 1.08,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        width: 42,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: c.good,
+                          borderRadius: BorderRadius.circular(99),
                         ),
                       ),
                     ],
