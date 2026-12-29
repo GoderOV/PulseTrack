@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 import '../data/db_helper.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
+import '../widgets/info_button.dart';
+import '../widgets/talmo_ui.dart';
 
 enum CalendarViewMode { day, week, month }
 
-/// 1:1 port of the 2-column split Calendar screen (68% Month Grid / 32% Day Panel) from @10019.8 Reel.
+/// Spacious, Google Calendar-inspired planner with timed events, color labels,
+/// undo delete toast, and clean KBZhU summary.
 class CalendarScreen extends StatefulWidget {
   final int year;
   final int month;
-  final bool embedded;
+  final VoidCallback? onOpenNutrition;
 
-  const CalendarScreen({super.key, required this.year, required this.month, this.embedded = false});
+  const CalendarScreen({super.key, required this.year, required this.month, this.onOpenNutrition});
 
   @override
   State<CalendarScreen> createState() => _CalendarScreenState();
@@ -33,18 +36,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
   bool _loading = true;
 
   static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-  static const _monthsGen = [
-    'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
-    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
+  static const _monthsGen = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  static const _eventColors = [
+    (label: 'Задача', value: 0xFFA8322B, type: 'task'),
+    (label: 'Мероприятие', value: 0xFF355C8A, type: 'event'),
+    (label: 'Тренировка', value: 0xFF247A48, type: 'workout'),
+    (label: 'Дедлайн', value: 0xFF9A6500, type: 'deadline'),
   ];
 
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _selectedDate = (now.year == widget.year && now.month == widget.month)
-        ? now
-        : DateTime(widget.year, widget.month, 1);
+    _selectedDate = (now.year == widget.year && now.month == widget.month) ? now : DateTime(widget.year, widget.month, 1);
     _loadAll();
   }
 
@@ -57,18 +61,22 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _taskCtrl.dispose();
+    _kcalCtrl.dispose();
+    _protCtrl.dispose();
+    _fatCtrl.dispose();
+    _carbCtrl.dispose();
+    super.dispose();
+  }
+
   String _keyOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<void> _loadAll() async {
     setState(() => _loading = true);
     final sleepYear = await _db.getSleepForYear(widget.year);
-    final daysInMonth = DateTime(widget.year, widget.month + 1, 0).day;
-    final tasksMap = <String, List<CalendarTask>>{};
-    for (int d = 1; d <= daysInMonth; d++) {
-      final key = '${widget.year}-${widget.month.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
-      final list = await _db.getTasksForDate(key);
-      if (list.isNotEmpty) tasksMap[key] = list;
-    }
+    final tasksMap = await _db.getTasksForMonthMap(widget.year, widget.month);
     final selKey = _keyOf(_selectedDate);
     if (!tasksMap.containsKey(selKey)) {
       tasksMap[selKey] = await _db.getTasksForDate(selKey);
@@ -105,12 +113,90 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
-  Future<void> _addTask() async {
+  Future<void> _quickAddTask() async {
     final title = _taskCtrl.text.trim();
     if (title.isEmpty) return;
     await _db.addCalendarTask(CalendarTask(date: _keyOf(_selectedDate), title: title));
     _taskCtrl.clear();
     await _selectDay(_selectedDate);
+  }
+
+  Future<void> _openAddEventDialog() async {
+    final c = PlannerColors.of(context);
+    final titleCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    final startCtrl = TextEditingController(text: '10:00');
+    final endCtrl = TextEditingController(text: '11:00');
+    bool allDay = false;
+    var chosen = _eventColors[1];
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          backgroundColor: c.surface,
+          title: Text('Новое событие (${_selectedDate.day} ${_monthsGen[_selectedDate.month - 1]})', style: TextStyle(color: c.ink, fontSize: 16.5)),
+          content: SizedBox(
+            width: 390,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Название события / задачи')),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _eventColors.map((ec) {
+                      final sel = chosen.type == ec.type;
+                      return ChoiceChip(
+                        avatar: Container(width: 10, height: 10, decoration: BoxDecoration(color: Color(ec.value), shape: BoxShape.circle)),
+                        label: Text(ec.label, style: const TextStyle(fontSize: 12)),
+                        selected: sel,
+                        onSelected: (_) => setS(() => chosen = ec),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Весь день', style: TextStyle(fontSize: 13.5, color: c.ink)),
+                    value: allDay,
+                    onChanged: (v) => setS(() => allDay = v),
+                  ),
+                  if (!allDay)
+                    Row(children: [
+                      Expanded(child: TextField(controller: startCtrl, decoration: const InputDecoration(labelText: 'Начало (ЧЧ:ММ)'))),
+                      const SizedBox(width: 10),
+                      Expanded(child: TextField(controller: endCtrl, decoration: const InputDecoration(labelText: 'Конец (ЧЧ:ММ)'))),
+                    ]),
+                  const SizedBox(height: 10),
+                  TextField(controller: noteCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Заметка (необязательно)')),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Создать')),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
+      await _db.addCalendarTask(CalendarTask(
+        date: _keyOf(_selectedDate),
+        title: titleCtrl.text.trim(),
+        note: noteCtrl.text.trim(),
+        startTime: allDay ? '' : startCtrl.text.trim(),
+        endTime: allDay ? '' : endCtrl.text.trim(),
+        eventType: chosen.type,
+        colorValue: chosen.value,
+      ));
+      await _selectDay(_selectedDate);
+    }
   }
 
   Future<void> _saveNutrition() async {
@@ -121,9 +207,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       fat: int.tryParse(_fatCtrl.text.trim()) ?? 0,
       carbs: int.tryParse(_carbCtrl.text.trim()) ?? 0,
     ));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('КБЖУ сохранено')));
-    }
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('КБЖУ сохранено')));
   }
 
   @override
@@ -133,11 +217,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final selKey = _keyOf(_selectedDate);
     final nowKey = _keyOf(DateTime.now());
     final selectedTasks = _tasksByDate[selKey] ?? [];
-    final narrow = MediaQuery.of(context).size.width < 920;
+    final narrow = MediaQuery.of(context).size.width < 980;
 
     final leftCalendarCard = Container(
-      decoration: c.card(),
-      padding: const EdgeInsets.all(18),
+      decoration: c.card(radius: 24),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -147,7 +231,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             spacing: 12,
             runSpacing: 8,
             children: [
-              Text('Календарь', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink)),
+              Text('Сетка расписания', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c.ink)),
               SegmentedButton<CalendarViewMode>(
                 segments: const [
                   ButtonSegment(value: CalendarViewMode.day, label: Text('День')),
@@ -162,43 +246,29 @@ class _CalendarScreenState extends State<CalendarScreen> {
           const SizedBox(height: 14),
           if (_viewMode == CalendarViewMode.month) _buildMonthGrid(c, selKey, nowKey),
           if (_viewMode == CalendarViewMode.week) _buildWeekColumns(c, selKey, nowKey),
-          if (_viewMode == CalendarViewMode.day)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(icon: Icon(Icons.chevron_left, color: c.ink), onPressed: () => _selectDay(_selectedDate.subtract(const Duration(days: 1)))),
-                  Text(
-                    '${_selectedDate.day} ${_monthsGen[_selectedDate.month - 1]} (${_weekdays[(_selectedDate.weekday - 1) % 7]})',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: c.ink),
-                  ),
-                  IconButton(icon: Icon(Icons.chevron_right, color: c.ink), onPressed: () => _selectDay(_selectedDate.add(const Duration(days: 1)))),
-                ],
-              ),
-            ),
+          if (_viewMode == CalendarViewMode.day) _buildDayTimeline(c, selectedTasks),
         ],
       ),
     );
 
     final rightDayPanel = Container(
-      decoration: c.card(),
-      padding: const EdgeInsets.all(18),
+      decoration: c.card(radius: 24),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '${_selectedDate.day} ${_monthsGen[_selectedDate.month - 1]}',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: c.ink),
+              Expanded(
+                child: Text(
+                  '${_selectedDate.day} ${_monthsGen[_selectedDate.month - 1]}',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: c.ink),
+                ),
               ),
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(color: c.pillBg, shape: BoxShape.circle),
-                child: Icon(Icons.add, size: 15, color: c.pillFg),
+              FilledButton.icon(
+                onPressed: _openAddEventDialog,
+                icon: const Icon(Icons.event_outlined, size: 15),
+                label: const Text('Событие'),
               ),
             ],
           ),
@@ -213,9 +283,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(width: 7, height: 7, decoration: BoxDecoration(color: _sleepYear[selKey]?.color ?? c.muted, shape: BoxShape.circle)),
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: _sleepYear[selKey]?.color ?? c.muted, shape: BoxShape.circle)),
                     const SizedBox(width: 6),
-                    Text(_sleepYear[selKey]?.subtitle ?? 'Сон: —', style: TextStyle(fontSize: 11.5, color: c.ink)),
+                    Text(_sleepYear[selKey]?.title ?? 'Сон: —', style: TextStyle(fontSize: 11.8, color: c.ink, fontWeight: FontWeight.w500)),
                   ],
                 ),
               ),
@@ -225,37 +295,46 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.water_drop, size: 12, color: PlannerColors.sky),
+                    const Icon(Icons.water_drop, size: 13, color: Color(0xFF4A8FE7)),
                     const SizedBox(width: 4),
-                    Text('$_waterMl мл', style: TextStyle(fontSize: 11.5, color: c.ink)),
+                    Text('$_waterMl мл', style: TextStyle(fontSize: 11.8, color: c.ink, fontWeight: FontWeight.w500)),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          Text('Задачи', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.muted)),
-          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _taskCtrl,
-                  onSubmitted: (_) => _addTask(),
+                  onSubmitted: (_) => _quickAddTask(),
                   style: TextStyle(fontSize: 13, color: c.ink),
-                  decoration: const InputDecoration(hintText: 'Новое дело...', isDense: true),
+                  decoration: const InputDecoration(hintText: 'Быстрая задача...', isDense: true),
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton(onPressed: _addTask, child: const Text('+')),
+              OutlinedButton(onPressed: _quickAddTask, child: const Text('+')),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           if (selectedTasks.isEmpty)
-            Text('Свободный день — задач нет', style: TextStyle(fontSize: 12.5, color: c.muted))
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(14)),
+              child: Text('Свободный день — нажмите «Событие» или добавьте задачу выше.', style: TextStyle(fontSize: 12.5, color: c.muted)),
+            )
           else
-            ...selectedTasks.map((t) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
+            ...selectedTasks.map((t) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: c.surfaceAlt,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border(left: BorderSide(color: Color(t.colorValue), width: 3.5)),
+                  ),
                   child: Row(
                     children: [
                       GestureDetector(
@@ -264,29 +343,35 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           await _selectDay(_selectedDate);
                         },
                         child: Container(
-                          width: 18,
-                          height: 18,
+                          width: 19,
+                          height: 19,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: t.isDone ? PlannerColors.olive : Colors.transparent,
-                            border: Border.all(color: t.isDone ? PlannerColors.olive : PlannerColors.coral, width: 1.6),
+                            color: t.isDone ? c.good : Colors.transparent,
+                            border: Border.all(color: t.isDone ? c.good : Color(t.colorValue), width: 1.7),
                           ),
                           child: t.isDone ? const Icon(Icons.check, size: 11, color: Colors.white) : null,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                          t.title,
-                          style: TextStyle(
-                            fontSize: 13,
-                            decoration: t.isDone ? TextDecoration.lineThrough : null,
-                            color: t.isDone ? c.muted : c.ink,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t.title,
+                              style: TextStyle(fontSize: 13.2, fontWeight: FontWeight.w600, decoration: t.isDone ? TextDecoration.lineThrough : null, color: t.isDone ? c.muted : c.ink),
+                            ),
+                            if (t.startTime.isNotEmpty || t.note.isNotEmpty)
+                              Text(
+                                '${t.startTime.isNotEmpty ? '${t.startTime}${t.endTime.isNotEmpty ? '–${t.endTime}' : ''}' : ''}${t.startTime.isNotEmpty && t.note.isNotEmpty ? ' · ' : ''}${t.note}',
+                                style: TextStyle(fontSize: 11.2, color: c.muted),
+                              ),
+                          ],
                         ),
                       ),
                       IconButton(
-                        icon: Icon(Icons.close, size: 15, color: c.muted),
+                        icon: Icon(Icons.close, size: 16, color: c.muted),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         onPressed: () async {
@@ -305,6 +390,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                       title: deleted.title,
                                       isDone: deleted.isDone,
                                       note: deleted.note,
+                                      startTime: deleted.startTime,
+                                      endTime: deleted.endTime,
+                                      eventType: deleted.eventType,
+                                      colorValue: deleted.colorValue,
                                     ));
                                     await _selectDay(_selectedDate);
                                   },
@@ -317,43 +406,71 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     ],
                   ),
                 )),
-          const Divider(height: 28),
-          Text('Питание (КБЖУ)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.muted)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Divider(height: 28, color: c.border),
+          Row(
             children: [
-              SizedBox(width: 78, child: TextField(controller: _kcalCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ккал', isDense: true))),
-              SizedBox(width: 68, child: TextField(controller: _protCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Б (г)', isDense: true))),
-              SizedBox(width: 68, child: TextField(controller: _fatCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ж (г)', isDense: true))),
-              SizedBox(width: 68, child: TextField(controller: _carbCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'У (г)', isDense: true))),
+              Text('Питание (КБЖУ)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink)),
+              const Spacer(),
+              if (widget.onOpenNutrition != null)
+                TextButton(onPressed: widget.onOpenNutrition, child: const Text('По продуктам →')),
             ],
           ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: TextField(controller: _kcalCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ккал', isDense: true))),
+            const SizedBox(width: 8),
+            Expanded(child: TextField(controller: _protCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Б (г)', isDense: true))),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: TextField(controller: _fatCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ж (г)', isDense: true))),
+            const SizedBox(width: 8),
+            Expanded(child: TextField(controller: _carbCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'У (г)', isDense: true))),
+          ]),
           const SizedBox(height: 10),
           SizedBox(width: double.infinity, child: OutlinedButton(onPressed: _saveNutrition, child: const Text('Сохранить КБЖУ'))),
         ],
       ),
     );
 
-    final body = Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1180),
-        child: narrow
-            ? Column(children: [leftCalendarCard, const SizedBox(height: 14), rightDayPanel])
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 68, child: leftCalendarCard),
-                  const SizedBox(width: 14),
-                  Expanded(flex: 32, child: rightDayPanel),
-                ],
-              ),
-      ),
+    return ListView(
+      padding: EdgeInsets.fromLTRB(narrow ? 14 : 26, 12, narrow ? 14 : 26, 36),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1440),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TalmoPageHeader(
+                  title: 'Календарь',
+                  subtitle: 'Задачи, мероприятия со временем, цветные категории и совместимость с Google Calendar (.ics)',
+                  infoButton: const InfoIconButton(
+                    title: 'Календарь и мероприятия',
+                    summary: 'Планировщик в духе Google Calendar и Notion: добавляйте задачи или события со временем, меткой цвета и заметками.',
+                    howToUse: [
+                      'Переключайте вид «День / Неделя / Месяц».',
+                      'Нажмите «Событие» в правой панели, чтобы задать время начала/окончания и категорию (Мероприятие, Тренировка, Дедлайн).',
+                      'Для синхронизации с Google Calendar используйте «Экспорт / Импорт .ics» в Настройках — это работает офлайн и безопасно.',
+                    ],
+                  ),
+                ),
+                narrow
+                    ? Column(children: [leftCalendarCard, const SizedBox(height: 16), rightDayPanel])
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 60, child: leftCalendarCard),
+                          const SizedBox(width: 16),
+                          Expanded(flex: 40, child: rightDayPanel),
+                        ],
+                      ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
-
-    if (widget.embedded) return body;
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 90), children: [body]);
   }
 
   Widget _buildMonthGrid(PlannerColors c, String selKey, String nowKey) {
@@ -365,7 +482,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       children: [
         Row(
           children: _weekdays
-              .map((d) => Expanded(child: Center(child: Text(d, style: TextStyle(color: c.muted, fontSize: 12, fontWeight: FontWeight.w500)))))
+              .map((d) => Expanded(child: Center(child: Text(d, style: TextStyle(color: c.muted, fontSize: 12, fontWeight: FontWeight.w600)))))
               .toList(),
         ),
         const SizedBox(height: 8),
@@ -376,7 +493,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             crossAxisCount: 7,
             crossAxisSpacing: 6,
             mainAxisSpacing: 6,
-            childAspectRatio: 1.15,
+            childAspectRatio: 1.05,
           ),
           itemCount: leadingEmpty + daysInMonth,
           itemBuilder: (_, idx) {
@@ -391,15 +508,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
             return InkWell(
               onTap: () => _selectDay(dt),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: isSelected ? c.surfaceAlt : c.bg.withOpacity(0.55),
-                  borderRadius: BorderRadius.circular(10),
+                  color: isSelected ? c.surfaceAlt : c.bg.withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isSelected ? c.ink : (isToday ? PlannerColors.coral : c.border),
-                    width: isSelected || isToday ? 1.5 : 1,
+                    color: isSelected ? c.ink : (isToday ? c.bad : c.border),
+                    width: isSelected || isToday ? 1.8 : 1,
                   ),
                 ),
                 child: Column(
@@ -408,31 +525,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('$day', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: isToday ? PlannerColors.coral : c.ink)),
-                        if (sleepLvl != null) Container(width: 6, height: 6, decoration: BoxDecoration(color: sleepLvl.color, shape: BoxShape.circle)),
+                        Text('$day', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: isToday ? c.bad : c.ink)),
+                        if (sleepLvl != null) Container(width: 7, height: 7, decoration: BoxDecoration(color: sleepLvl.color, shape: BoxShape.circle)),
                       ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     ...tasks.take(2).map((t) => Container(
                           width: double.infinity,
                           margin: const EdgeInsets.only(bottom: 2),
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
                           decoration: BoxDecoration(
-                            color: t.isDone ? PlannerColors.olive.withOpacity(0.22) : PlannerColors.coral.withOpacity(0.18),
+                            color: Color(t.colorValue).withOpacity(0.18),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
-                            t.title,
+                            '${t.startTime.isNotEmpty ? '${t.startTime} ' : ''}${t.title}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              color: c.ink,
-                              decoration: t.isDone ? TextDecoration.lineThrough : null,
-                            ),
+                            style: TextStyle(fontSize: 9.2, color: c.ink, fontWeight: FontWeight.w500, decoration: t.isDone ? TextDecoration.lineThrough : null),
                           ),
                         )),
-                    if (tasks.length > 2) Text('+${tasks.length - 2}', style: TextStyle(fontSize: 9, color: c.muted)),
+                    if (tasks.length > 2) Text('+${tasks.length - 2} ещё', style: TextStyle(fontSize: 9, color: c.muted, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
@@ -448,7 +561,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final weekDays = List.generate(7, (i) => monday.add(Duration(days: i)));
 
     return SizedBox(
-      height: 220,
+      height: 290,
       child: Row(
         children: weekDays.map((dt) {
           final key = _keyOf(dt);
@@ -458,14 +571,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
           return Expanded(
             child: InkWell(
               onTap: () => _selectDay(dt),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 3),
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: isSelected ? c.surfaceAlt : c.bg.withOpacity(0.5),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: isSelected ? c.ink : c.border),
+                  color: isSelected ? c.surfaceAlt : c.bg.withOpacity(0.45),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: isSelected ? c.ink : c.border, width: isSelected ? 1.6 : 1),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -473,24 +586,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('${dt.day} ${_weekdays[(dt.weekday - 1) % 7]}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.ink)),
-                        if (sleepLvl != null) Container(width: 6, height: 6, decoration: BoxDecoration(color: sleepLvl.color, shape: BoxShape.circle)),
+                        Text('${dt.day} ${_weekdays[(dt.weekday - 1) % 7]}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.ink)),
+                        if (sleepLvl != null) Container(width: 7, height: 7, decoration: BoxDecoration(color: sleepLvl.color, shape: BoxShape.circle)),
                       ],
                     ),
-                    const Divider(height: 10),
+                    Divider(height: 12, color: c.border),
                     Expanded(
                       child: ListView(
-                        children: tasks
-                            .map((t) => Container(
-                                  margin: const EdgeInsets.only(bottom: 4),
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: t.isDone ? PlannerColors.olive.withOpacity(0.22) : PlannerColors.coral.withOpacity(0.18),
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                  child: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: c.ink)),
-                                ))
-                            .toList(),
+                        children: tasks.map((t) => Container(
+                              margin: const EdgeInsets.only(bottom: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                              decoration: BoxDecoration(color: Color(t.colorValue).withOpacity(0.18), borderRadius: BorderRadius.circular(5)),
+                              child: Text('${t.startTime.isNotEmpty ? '${t.startTime} ' : ''}${t.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: c.ink)),
+                            )).toList(),
                       ),
                     ),
                   ],
@@ -500,6 +608,52 @@ class _CalendarScreenState extends State<CalendarScreen> {
           );
         }).toList(),
       ),
+    );
+  }
+
+  Widget _buildDayTimeline(PlannerColors c, List<CalendarTask> tasks) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            IconButton(icon: Icon(Icons.chevron_left, color: c.ink), onPressed: () => _selectDay(_selectedDate.subtract(const Duration(days: 1)))),
+            Text('${_selectedDate.day} ${_monthsGen[_selectedDate.month - 1]} (${_weekdays[(_selectedDate.weekday - 1) % 7]})', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.ink)),
+            IconButton(icon: Icon(Icons.chevron_right, color: c.ink), onPressed: () => _selectDay(_selectedDate.add(const Duration(days: 1)))),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (int hour = 7; hour <= 23; hour++)
+          Builder(builder: (_) {
+            final prefix = '${hour.toString().padLeft(2, '0')}:';
+            final hourEvents = tasks.where((t) => t.startTime.startsWith(prefix)).toList();
+            return Container(
+              constraints: const BoxConstraints(minHeight: 34),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: c.border))),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 48, child: Text('${hour.toString().padLeft(2, '0')}:00', style: TextStyle(fontSize: 11, color: c.muted, fontWeight: FontWeight.w600))),
+                  Expanded(
+                    child: hourEvents.isEmpty
+                        ? const SizedBox.shrink()
+                        : Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: hourEvents.map((e) => Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(color: Color(e.colorValue).withOpacity(0.2), borderRadius: BorderRadius.circular(8), border: Border.all(color: Color(e.colorValue).withOpacity(0.5))),
+                                  child: Text('${e.startTime}${e.endTime.isNotEmpty ? '–${e.endTime}' : ''} · ${e.title}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.ink)),
+                                )).toList(),
+                          ),
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
     );
   }
 }

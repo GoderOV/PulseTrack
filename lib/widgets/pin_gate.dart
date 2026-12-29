@@ -54,29 +54,34 @@ class _PinLockScreenState extends State<PinLockScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = PlannerColors.of(context);
     return Scaffold(
+      backgroundColor: c.bg,
       body: Center(
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 340),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: AppColors.bgSurface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.borderMuted.withOpacity(0.4)),
-          ),
+          constraints: const BoxConstraints(maxWidth: 360),
+          padding: const EdgeInsets.all(26),
+          decoration: c.card(radius: 26),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.lock_outline, size: 36, color: AppColors.accentBlue),
-              const SizedBox(height: 12),
-              const Text('PulseTrack заблокирован', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 16),
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(color: c.pillBg, shape: BoxShape.circle),
+                child: Icon(Icons.lock_outline, size: 26, color: c.pillFg),
+              ),
+              const SizedBox(height: 14),
+              Text('PulseTrack заблокирован', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: c.ink)),
+              const SizedBox(height: 6),
+              Text('Введите локальный PIN-код для доступа к данным', textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: c.muted)),
+              const SizedBox(height: 18),
               TextField(
                 controller: _ctrl,
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 onSubmitted: (_) => _check(),
-                decoration: InputDecoration(labelText: 'Введите PIN-код', errorText: _error),
+                decoration: InputDecoration(labelText: 'PIN-код', errorText: _error),
               ),
               const SizedBox(height: 16),
               SizedBox(

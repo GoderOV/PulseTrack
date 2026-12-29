@@ -52,13 +52,14 @@ class OfflineIntegrations {
 
     buf
       ..writeln()
-      ..writeln('## Задачи и календарь');
+      ..writeln('## Задачи и события');
     if (tasks.isEmpty) {
       buf.writeln('- _Задач нет_');
     } else {
       for (final t in tasks) {
         final mark = t.isDone ? 'x' : ' ';
-        buf.writeln('- [$mark] ${t.title}');
+        final timePrefix = t.startTime.isNotEmpty ? '**${t.startTime}** ' : '';
+        buf.writeln('- [$mark] $timePrefix${t.title}');
       }
     }
 
@@ -86,11 +87,11 @@ class OfflineIntegrations {
     return filePath;
   }
 
-  /// Exports calendar tasks to standard RFC 5545 .ics (compatible with Google Calendar).
+  /// Exports calendar tasks/events to RFC 5545 .ics (supports timed events & Google Calendar).
   static Future<String> exportCalendarToIcs() async {
     final now = DateTime.now();
     final db = await _db.database;
-    final rows = await db.query('calendar_tasks', orderBy: 'date ASC, id ASC');
+    final rows = await db.query('calendar_tasks', orderBy: 'date ASC, start_time ASC, id ASC');
 
     final buf = StringBuffer()
       ..writeln('BEGIN:VCALENDAR')
@@ -98,18 +99,27 @@ class OfflineIntegrations {
       ..writeln('PRODID:-//PulseTrack//Offline Calendar//RU')
       ..writeln('CALSCALE:GREGORIAN');
 
-    final stamp =
-        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}T000000Z';
+    final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}T000000Z';
 
     for (final r in rows) {
       final dateRaw = (r['date'] as String).replaceAll('-', '');
       final title = (r['title'] as String).replaceAll('\n', ' ').replaceAll(',', r'\,');
+      final startTime = ((r['start_time'] as String?) ?? '').replaceAll(':', '');
+      final endTime = ((r['end_time'] as String?) ?? '').replaceAll(':', '');
       final id = r['id'];
       buf
         ..writeln('BEGIN:VEVENT')
         ..writeln('UID:pulsetrack-$id@local')
-        ..writeln('DTSTAMP:$stamp')
-        ..writeln('DTSTART;VALUE=DATE:$dateRaw')
+        ..writeln('DTSTAMP:$stamp');
+      if (startTime.length >= 4) {
+        buf.writeln('DTSTART:${dateRaw}T${startTime.padRight(6, '0')}');
+        if (endTime.length >= 4) {
+          buf.writeln('DTEND:${dateRaw}T${endTime.padRight(6, '0')}');
+        }
+      } else {
+        buf.writeln('DTSTART;VALUE=DATE:$dateRaw');
+      }
+      buf
         ..writeln('SUMMARY:$title')
         ..writeln('END:VEVENT');
     }
@@ -118,10 +128,12 @@ class OfflineIntegrations {
     return buf.toString();
   }
 
-  /// Imports VEVENT entries (SUMMARY + DTSTART) from a .ics file into calendar_tasks.
+  /// Imports VEVENT entries (SUMMARY + DTSTART/DTEND) from a .ics file.
   static Future<int> importCalendarFromIcs(String icsContent) async {
     final lines = icsContent.split(RegExp(r'\r?\n'));
     String? curDate;
+    String curStart = '';
+    String curEnd = '';
     String? curSummary;
     int imported = 0;
 
@@ -129,6 +141,8 @@ class OfflineIntegrations {
       final line = raw.trim();
       if (line == 'BEGIN:VEVENT') {
         curDate = null;
+        curStart = '';
+        curEnd = '';
         curSummary = null;
       } else if (line.startsWith('DTSTART')) {
         final colonIdx = line.indexOf(':');
@@ -137,12 +151,32 @@ class OfflineIntegrations {
           if (val.length >= 8) {
             curDate = '${val.substring(0, 4)}-${val.substring(4, 6)}-${val.substring(6, 8)}';
           }
+          if (val.length >= 13 && val.contains('T')) {
+            final tPart = val.split('T')[1];
+            if (tPart.length >= 4) curStart = '${tPart.substring(0, 2)}:${tPart.substring(2, 4)}';
+          }
+        }
+      } else if (line.startsWith('DTEND')) {
+        final colonIdx = line.indexOf(':');
+        if (colonIdx != -1) {
+          final val = line.substring(colonIdx + 1).trim();
+          if (val.length >= 13 && val.contains('T')) {
+            final tPart = val.split('T')[1];
+            if (tPart.length >= 4) curEnd = '${tPart.substring(0, 2)}:${tPart.substring(2, 4)}';
+          }
         }
       } else if (line.startsWith('SUMMARY:')) {
         curSummary = line.substring('SUMMARY:'.length).replaceAll(r'\,', ',').trim();
       } else if (line == 'END:VEVENT') {
         if (curDate != null && curSummary != null && curSummary.isNotEmpty) {
-          await _db.addCalendarTask(CalendarTask(date: curDate, title: curSummary));
+          await _db.addCalendarTask(CalendarTask(
+            date: curDate,
+            title: curSummary,
+            startTime: curStart,
+            endTime: curEnd,
+            eventType: curStart.isNotEmpty ? 'event' : 'task',
+            colorValue: curStart.isNotEmpty ? 0xFF3D5A80 : 0xFFA8322B,
+          ));
           imported++;
         }
       }

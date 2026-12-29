@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../data/db_helper.dart';
+import '../models/models.dart';
 import '../theme/app_theme.dart';
+import 'info_button.dart';
 
-/// Animated glass of water with flowing sine-wave liquid (inspired by @haejuicyy Reel).
+/// Animated glass of water with flowing sine-wave liquid & rising bubbles.
 class LiquidWaterGlass extends StatefulWidget {
-  final double progress; // 0.0 .. 1.0
+  final double progress;
   final double width;
   final double height;
   final Color waterColor;
@@ -13,9 +16,9 @@ class LiquidWaterGlass extends StatefulWidget {
   const LiquidWaterGlass({
     super.key,
     required this.progress,
-    this.width = 78,
-    this.height = 108,
-    this.waterColor = PlannerColors.sky,
+    this.width = 74,
+    this.height = 104,
+    this.waterColor = const Color(0xFF5C9BD6),
     required this.glassBorderColor,
   });
 
@@ -42,25 +45,23 @@ class _LiquidWaterGlassState extends State<LiquidWaterGlass> with SingleTickerPr
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: widget.progress.clamp(0.0, 1.0)),
-      duration: const Duration(milliseconds: 600),
+      duration: const Duration(milliseconds: 620),
       curve: Curves.easeOutCubic,
       builder: (context, level, _) {
         return AnimatedBuilder(
           animation: _ctrl,
-          builder: (context, _) {
-            return SizedBox(
-              width: widget.width,
-              height: widget.height,
-              child: CustomPaint(
-                painter: _WaterGlassPainter(
-                  level: level,
-                  phase: _ctrl.value * 2 * math.pi,
-                  waterColor: widget.waterColor,
-                  borderColor: widget.glassBorderColor,
-                ),
+          builder: (context, _) => SizedBox(
+            width: widget.width,
+            height: widget.height,
+            child: CustomPaint(
+              painter: _WaterGlassPainter(
+                level: level,
+                phase: _ctrl.value * 2 * math.pi,
+                waterColor: widget.waterColor,
+                borderColor: widget.glassBorderColor,
               ),
-            );
-          },
+            ),
+          ),
         );
       },
     );
@@ -73,19 +74,13 @@ class _WaterGlassPainter extends CustomPainter {
   final Color waterColor;
   final Color borderColor;
 
-  _WaterGlassPainter({
-    required this.level,
-    required this.phase,
-    required this.waterColor,
-    required this.borderColor,
-  });
+  _WaterGlassPainter({required this.level, required this.phase, required this.waterColor, required this.borderColor});
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
 
-    // Tapered glass silhouette
     final glassPath = Path()
       ..moveTo(w * 0.12, h * 0.06)
       ..lineTo(w * 0.88, h * 0.06)
@@ -93,70 +88,54 @@ class _WaterGlassPainter extends CustomPainter {
       ..quadraticBezierTo(w * 0.50, h * 0.99, w * 0.22, h * 0.94)
       ..close();
 
-    // Subtle glass backdrop
-    canvas.drawPath(
-      glassPath,
-      Paint()..color = borderColor.withOpacity(0.10),
-    );
+    canvas.drawPath(glassPath, Paint()..color = borderColor.withOpacity(0.14));
 
     if (level > 0.01) {
       canvas.save();
       canvas.clipPath(glassPath);
 
       final waterTop = h * (0.94 - 0.82 * level);
-
-      // Back wave (softer)
       final backWave = Path()..moveTo(0, h);
       for (double x = 0; x <= w; x += 2) {
-        final y = waterTop + math.sin((x / w) * 2 * math.pi + phase + 1.4) * 3.5;
-        backWave.lineTo(x, y);
+        backWave.lineTo(x, waterTop + math.sin((x / w) * 2 * math.pi + phase + 1.5) * 3.2);
       }
       backWave
         ..lineTo(w, h)
         ..close();
-      canvas.drawPath(backWave, Paint()..color = waterColor.withOpacity(0.45));
+      canvas.drawPath(backWave, Paint()..color = waterColor.withOpacity(0.42));
 
-      // Front wave
       final frontWave = Path()..moveTo(0, h);
       for (double x = 0; x <= w; x += 2) {
-        final y = waterTop + math.sin((x / w) * 2 * math.pi + phase) * 4.2;
-        frontWave.lineTo(x, y);
+        frontWave.lineTo(x, waterTop + math.sin((x / w) * 2 * math.pi + phase) * 4.0);
       }
       frontWave
         ..lineTo(w, h)
         ..close();
-      canvas.drawPath(frontWave, Paint()..color = waterColor.withOpacity(0.88));
+      canvas.drawPath(frontWave, Paint()..color = waterColor.withOpacity(0.90));
 
-      // Rising tiny bubbles
-      final bubblePaint = Paint()..color = Colors.white.withOpacity(0.38);
+      final bubblePaint = Paint()..color = Colors.white.withOpacity(0.42);
       for (int i = 0; i < 3; i++) {
         final bx = w * (0.30 + i * 0.20);
-        final by = h * 0.90 - (((phase / (2 * math.pi)) + i * 0.33) % 1.0) * (h * 0.75 * level);
-        if (by > waterTop + 5) {
-          canvas.drawCircle(Offset(bx, by), 2.0 + (i % 2), bubblePaint);
-        }
+        final by = h * 0.90 - (((phase / (2 * math.pi)) + i * 0.33) % 1.0) * (h * 0.72 * level);
+        if (by > waterTop + 5) canvas.drawCircle(Offset(bx, by), 2.0 + (i % 2), bubblePaint);
       }
-
       canvas.restore();
     }
 
-    // Specular glass highlight
     canvas.drawLine(
       Offset(w * 0.21, h * 0.14),
       Offset(w * 0.28, h * 0.86),
       Paint()
-        ..color = Colors.white.withOpacity(0.28)
-        ..strokeWidth = 2.5
+        ..color = Colors.white.withOpacity(0.32)
+        ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round,
     );
-
-    // Glass rim & outline
     canvas.drawPath(
       glassPath,
       Paint()
-        ..color = borderColor.withOpacity(0.65)
+        ..color = borderColor.withOpacity(0.72)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8,
+        ..strokeWidth = 1.9,
     );
   }
 
@@ -165,14 +144,14 @@ class _WaterGlassPainter extends CustomPainter {
       oldDelegate.level != level || oldDelegate.phase != phase;
 }
 
-/// Minimalist human body activity silhouette highlighting trained muscle groups
-/// (inspired by @haejuicyy & KINORA Reels).
+/// Crisp, clearly visible human muscle heatmap with distinct contrast in BOTH Light and Dark mode.
 class BodyMuscleHeatmap extends StatefulWidget {
-  final double chestScore; // 0..1 (pushups, bench press, dips)
-  final double coreScore; // 0..1 (abs, plank)
-  final double armsScore; // 0..1 (pullups, rows, curls)
-  final double legsScore; // 0..1 (squats, deadlift, running)
+  final double chestScore;
+  final double coreScore;
+  final double armsScore;
+  final double legsScore;
   final double height;
+  final bool showLegend;
 
   const BodyMuscleHeatmap({
     super.key,
@@ -180,7 +159,8 @@ class BodyMuscleHeatmap extends StatefulWidget {
     required this.coreScore,
     required this.armsScore,
     required this.legsScore,
-    this.height = 175,
+    this.height = 170,
+    this.showLegend = false,
   });
 
   @override
@@ -193,7 +173,7 @@ class _BodyMuscleHeatmapState extends State<BodyMuscleHeatmap> with SingleTicker
   @override
   void initState() {
     super.initState();
-    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat(reverse: true);
+    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900))..repeat(reverse: true);
   }
 
   @override
@@ -205,25 +185,57 @@ class _BodyMuscleHeatmapState extends State<BodyMuscleHeatmap> with SingleTicker
   @override
   Widget build(BuildContext context) {
     final c = PlannerColors.of(context);
-    return AnimatedBuilder(
+    final figure = AnimatedBuilder(
       animation: _pulse,
-      builder: (context, _) {
-        return SizedBox(
-          width: widget.height * 0.58,
-          height: widget.height,
-          child: CustomPaint(
-            painter: _BodyPainter(
-              chest: widget.chestScore.clamp(0.0, 1.0),
-              core: widget.coreScore.clamp(0.0, 1.0),
-              arms: widget.armsScore.clamp(0.0, 1.0),
-              legs: widget.legsScore.clamp(0.0, 1.0),
-              pulse: _pulse.value,
-              baseColor: c.surfaceAlt,
-              outlineColor: c.border,
-            ),
+      builder: (context, _) => SizedBox(
+        width: widget.height * 0.58,
+        height: widget.height,
+        child: CustomPaint(
+          painter: _BodyPainter(
+            chest: widget.chestScore.clamp(0.0, 1.0),
+            core: widget.coreScore.clamp(0.0, 1.0),
+            arms: widget.armsScore.clamp(0.0, 1.0),
+            legs: widget.legsScore.clamp(0.0, 1.0),
+            pulse: _pulse.value,
+            baseColor: c.well,
+            outlineColor: c.ink.withOpacity(0.45),
           ),
-        );
-      },
+        ),
+      ),
+    );
+
+    if (!widget.showLegend) return figure;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        figure,
+        const SizedBox(width: 14),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _legendDot('Грудь / плечи', const Color(0xFFE05A47), widget.chestScore, c),
+            const SizedBox(height: 6),
+            _legendDot('Спина / руки', const Color(0xFF4A8FE7), widget.armsScore, c),
+            const SizedBox(height: 6),
+            _legendDot('Кор / пресс', const Color(0xFF3DA35D), widget.coreScore, c),
+            const SizedBox(height: 6),
+            _legendDot('Ноги / кардио', const Color(0xFFD99B26), widget.legsScore, c),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _legendDot(String name, Color color, double score, PlannerColors c) {
+    final pct = (score.clamp(0.0, 1.0) * 100).round();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 9, height: 9, decoration: BoxDecoration(color: pct > 0 ? color : c.well, shape: BoxShape.circle, border: Border.all(color: c.ink.withOpacity(0.25)))),
+        const SizedBox(width: 6),
+        Text('$name: $pct%', style: TextStyle(fontSize: 11.5, color: c.muted, fontWeight: FontWeight.w500)),
+      ],
     );
   }
 }
@@ -249,7 +261,7 @@ class _BodyPainter extends CustomPainter {
 
   Color _zoneColor(double score, Color activeColor) {
     if (score <= 0.01) return baseColor;
-    final alpha = (0.38 + score * 0.45 + pulse * 0.14).clamp(0.0, 1.0);
+    final alpha = (0.45 + score * 0.42 + pulse * 0.12).clamp(0.0, 1.0);
     return activeColor.withOpacity(alpha);
   }
 
@@ -260,7 +272,7 @@ class _BodyPainter extends CustomPainter {
     final stroke = Paint()
       ..color = outlineColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
+      ..strokeWidth = 1.5;
 
     void drawZone(RRect rrect, Color fill) {
       canvas.drawRRect(rrect, Paint()..color = fill);
@@ -268,43 +280,34 @@ class _BodyPainter extends CustomPainter {
     }
 
     // Head
-    final head = Rect.fromCenter(center: Offset(w * 0.5, h * 0.10), width: w * 0.24, height: h * 0.13);
+    final head = Rect.fromCenter(center: Offset(w * 0.5, h * 0.095), width: w * 0.25, height: h * 0.13);
     canvas.drawOval(head, Paint()..color = baseColor);
     canvas.drawOval(head, stroke);
 
-    // Chest / Shoulders (Coral highlight when trained)
+    // Neck
+    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.44, h * 0.16, w * 0.12, h * 0.045), const Radius.circular(3)), baseColor);
+
+    // Chest / Shoulders
     drawZone(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.28, h * 0.20, w * 0.44, h * 0.15), const Radius.circular(10)),
-      _zoneColor(chest, PlannerColors.coral),
+      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.25, h * 0.205, w * 0.50, h * 0.15), const Radius.circular(11)),
+      _zoneColor(chest, const Color(0xFFE05A47)),
     );
 
-    // Core / Abs (Olive highlight)
+    // Core / Abs
     drawZone(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.32, h * 0.37, w * 0.36, h * 0.17), const Radius.circular(8)),
-      _zoneColor(core, PlannerColors.olive),
+      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.30, h * 0.37, w * 0.40, h * 0.175), const Radius.circular(9)),
+      _zoneColor(core, const Color(0xFF3DA35D)),
     );
 
-    // Left & Right Arms (Sky / Indigo highlight)
-    final armFill = _zoneColor(arms, PlannerColors.sky);
-    drawZone(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.11, h * 0.21, w * 0.14, h * 0.31), const Radius.circular(9)),
-      armFill,
-    );
-    drawZone(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.75, h * 0.21, w * 0.14, h * 0.31), const Radius.circular(9)),
-      armFill,
-    );
+    // Arms (left & right)
+    final armFill = _zoneColor(arms, const Color(0xFF4A8FE7));
+    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.07, h * 0.215, w * 0.15, h * 0.32), const Radius.circular(9)), armFill);
+    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.78, h * 0.215, w * 0.15, h * 0.32), const Radius.circular(9)), armFill);
 
-    // Left & Right Legs (Indigo / Olive highlight)
-    final legFill = _zoneColor(legs, PlannerColors.indigo);
-    drawZone(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.30, h * 0.56, w * 0.18, h * 0.38), const Radius.circular(9)),
-      legFill,
-    );
-    drawZone(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.52, h * 0.56, w * 0.18, h * 0.38), const Radius.circular(9)),
-      legFill,
-    );
+    // Legs (left & right)
+    final legFill = _zoneColor(legs, const Color(0xFFD99B26));
+    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.27, h * 0.565, w * 0.20, h * 0.39), const Radius.circular(10)), legFill);
+    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.53, h * 0.565, w * 0.20, h * 0.39), const Radius.circular(10)), legFill);
   }
 
   @override
@@ -313,10 +316,10 @@ class _BodyPainter extends CustomPainter {
       oldDelegate.chest != chest ||
       oldDelegate.core != core ||
       oldDelegate.arms != arms ||
-      oldDelegate.legs != legs;
+      oldDelegate.legs != legs ||
+      oldDelegate.baseColor != baseColor;
 }
 
-/// Staggered fade + slide reveal animation for Bento cards (@haejuicyy & Talmo style).
 class StaggerReveal extends StatelessWidget {
   final Widget child;
   final int delayMs;
@@ -327,21 +330,18 @@ class StaggerReveal extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 420 + delayMs),
+      duration: Duration(milliseconds: 380 + delayMs),
       curve: Curves.easeOutCubic,
       builder: (context, t, c) => Opacity(
         opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, (1 - t) * 18),
-          child: c,
-        ),
+        child: Transform.translate(offset: Offset(0, (1 - t) * 14), child: c),
       ),
       child: child,
     );
   }
 }
 
-/// Interactive Focus Mind Map widget (inspired by @notanotheragency.ai "NOT ANOTHER PLANNER").
+/// Fully DB-backed, customizable Focus Mind Map (ZERO hardcoded personal goals!).
 class FocusMindMapCard extends StatefulWidget {
   final int year;
   const FocusMindMapCard({super.key, required this.year});
@@ -351,20 +351,88 @@ class FocusMindMapCard extends StatefulWidget {
 }
 
 class _FocusMindMapCardState extends State<FocusMindMapCard> {
+  final _db = DbHelper.instance;
+  List<FocusGoal> _goals = [];
   String? _selectedBranch;
+  bool _loading = true;
 
-  static const _branches = <String, List<String>>{
-    'Тело / Спорт': ['Отжимания и зал 4×/нед', 'Бег 3×/нед', 'Осанка и гибкость'],
-    'Учёба / IT': ['Python, SQL, Linux, Git', 'Закрыть сессию УрФУ', 'Развивать PulseTrack'],
-    'Режим / Сон': ['Сон 7.5–8.5 ч', 'Вода 2+ л/день', 'Подъём без срывов'],
-    'Проекты / Рост': ['Портфолио на GitHub', 'Чтение 2 полки', 'Системность каждый день'],
-  };
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant FocusMindMapCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.year != widget.year) _load();
+  }
+
+  Future<void> _load() async {
+    final goals = await _db.getFocusGoals(widget.year);
+    if (!mounted) return;
+    setState(() {
+      _goals = goals;
+      _loading = false;
+      final branches = goals.map((g) => g.branch).toSet();
+      if (_selectedBranch != null && !branches.contains(_selectedBranch)) {
+        _selectedBranch = branches.isEmpty ? null : branches.first;
+      } else if (_selectedBranch == null && branches.isNotEmpty) {
+        _selectedBranch = branches.first;
+      }
+    });
+  }
+
+  Future<void> _openAddGoalDialog() async {
+    final branches = _goals.map((g) => g.branch).toSet().toList();
+    final branchCtrl = TextEditingController(text: _selectedBranch ?? (branches.isNotEmpty ? branches.first : 'Здоровье и спорт'));
+    final titleCtrl = TextEditingController();
+    final c = PlannerColors.of(context);
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Добавить цель в карту фокуса', style: TextStyle(color: c.ink)),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(controller: branchCtrl, decoration: const InputDecoration(labelText: 'Направление (ветка)')),
+              if (branches.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: branches.map((b) => ActionChip(label: Text(b, style: const TextStyle(fontSize: 11.5)), onPressed: () => branchCtrl.text = b)).toList(),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Цель / задача на год')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Добавить')),
+        ],
+      ),
+    );
+    if (ok == true && branchCtrl.text.trim().isNotEmpty && titleCtrl.text.trim().isNotEmpty) {
+      await _db.addFocusGoal(FocusGoal(year: widget.year, branch: branchCtrl.text.trim(), title: titleCtrl.text.trim()));
+      _selectedBranch = branchCtrl.text.trim();
+      await _load();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = PlannerColors.of(context);
-    final keys = _branches.keys.toList();
-    final activeItems = _selectedBranch != null ? _branches[_selectedBranch]! : const <String>[];
+    final branches = _goals.map((g) => g.branch).toSet().toList();
+    final activeGoals = _selectedBranch == null ? <FocusGoal>[] : _goals.where((g) => g.branch == _selectedBranch).toList();
+    final doneCount = _goals.where((g) => g.isDone).length;
 
     return Container(
       decoration: c.card(radius: 24),
@@ -373,91 +441,135 @@ class _FocusMindMapCardState extends State<FocusMindMapCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Карта фокуса (Mind Map)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink)),
-              Text('${widget.year}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.muted)),
+              Text('Карта фокуса (${widget.year})', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: c.ink)),
+              const SizedBox(width: 8),
+              const InfoIconButton(
+                title: 'Карта фокуса (Mind Map)',
+                summary: 'Ваши личные годовые цели, разложенные по направлениям. Всё хранится локально и полностью редактируется.',
+                howToUse: [
+                  'Нажмите «+ Цель», чтобы создать новую цель или целое направление (ветку).',
+                  'Переключайтесь между ветками, отмечайте выполненные цели галочкой.',
+                  'Удаляйте неактуальные цели крестиком.',
+                ],
+              ),
+              const Spacer(),
+              Text('$doneCount / ${_goals.length}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.muted)),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                onPressed: _openAddGoalDialog,
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('Цель'),
+              ),
             ],
           ),
           const SizedBox(height: 16),
-          // Center Hub Node
-          Center(
-            child: GestureDetector(
-              onTap: () => setState(() => _selectedBranch = null),
+          if (_loading)
+            const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+          else if (_goals.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Text('Добавьте свои направления и цели на ${widget.year} год.', style: TextStyle(color: c.muted)),
+              ),
+            )
+          else ...[
+            Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-                decoration: BoxDecoration(
-                  color: c.pillBg,
-                  borderRadius: BorderRadius.circular(99),
-                  boxShadow: c.shadow,
-                ),
-                child: Text('ФОКУС ${widget.year}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: c.pillFg)),
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+                decoration: BoxDecoration(color: c.pillBg, borderRadius: BorderRadius.circular(99), boxShadow: c.shadow),
+                child: Text('ФОКУС ${widget.year}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: 0.9, color: c.pillFg)),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          // Branch Nodes
-          Center(
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 10,
-              runSpacing: 10,
-              children: keys.map((branch) {
-                final active = _selectedBranch == branch;
-                return InkWell(
-                  onTap: () => setState(() => _selectedBranch = active ? null : branch),
-                  borderRadius: BorderRadius.circular(99),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 240),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: active ? c.good.withOpacity(0.18) : c.raised,
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: active ? c.good : c.borderStrong),
-                    ),
-                    child: Text(
-                      branch,
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: active ? c.good : c.ink),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          // Animated Expanded Branch Details
-          AnimatedSize(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            child: _selectedBranch == null
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
+            const SizedBox(height: 14),
+            Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: branches.map((branch) {
+                  final active = _selectedBranch == branch;
+                  final bGoals = _goals.where((g) => g.branch == branch).toList();
+                  final bDone = bGoals.where((g) => g.isDone).length;
+                  return InkWell(
+                    onTap: () => setState(() => _selectedBranch = branch),
+                    borderRadius: BorderRadius.circular(99),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       decoration: BoxDecoration(
-                        color: c.surfaceAlt,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: c.border),
+                        color: active ? c.goodSoft : c.raised,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: active ? c.good : c.borderStrong),
                       ),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: activeItems
-                            .map((goal) => Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: c.raised,
-                                    borderRadius: BorderRadius.circular(99),
-                                    border: Border.all(color: c.border),
-                                  ),
-                                  child: Text('• $goal', style: TextStyle(fontSize: 12, color: c.ink)),
-                                ))
-                            .toList(),
+                      child: Text(
+                        '$branch ($bDone/${bGoals.length})',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: active ? c.good : c.ink),
                       ),
                     ),
-                  ),
-          ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 14),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16), border: Border.all(color: c.border)),
+                child: Column(
+                  children: activeGoals.map((g) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            onTap: () async {
+                              await _db.toggleFocusGoal(g.id!, !g.isDone);
+                              await _load();
+                            },
+                            borderRadius: BorderRadius.circular(99),
+                            child: Container(
+                              width: 20,
+                              height: 20,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: g.isDone ? c.good : Colors.transparent,
+                                border: Border.all(color: g.isDone ? c.good : c.muted, width: 1.6),
+                              ),
+                              child: g.isDone ? const Icon(Icons.check, size: 12, color: Colors.white) : null,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              g.title,
+                              style: TextStyle(
+                                fontSize: 13.2,
+                                color: g.isDone ? c.muted : c.ink,
+                                decoration: g.isDone ? TextDecoration.lineThrough : null,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.close, size: 15, color: c.muted),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: () async {
+                              await _db.deleteFocusGoal(g.id!);
+                              await _load();
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -1,7 +1,7 @@
 [Setup]
 AppName=PulseTrack
-AppVersion=1.0.0
-AppPublisher=Timur Chernykh
+AppVersion=2.0.0
+AppPublisher=PulseTrack Open Source
 DefaultDirName={autopf}\PulseTrack
 DefaultGroupName=PulseTrack
 UninstallDisplayIcon={app}\pulsetrack.exe
@@ -23,8 +23,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\PulseTrack"; Filename: "{app}\pulsetrack.exe"
-Name: "{autodesktop}\PulseTrack"; Filename: "{app}\pulsetrack.exe"; Tasks: desktopicon
+Name: "{group}\PulseTrack"; Filename: "{app}\pulsetrack.exe"; AppUserModelID: "PulseTrack.Desktop.App"
+Name: "{autodesktop}\PulseTrack"; Filename: "{app}\pulsetrack.exe"; Tasks: desktopicon; AppUserModelID: "PulseTrack.Desktop.App"
 
 [Run]
 Filename: "{app}\pulsetrack.exe"; Description: "{cm:LaunchProgram,PulseTrack}"; Flags: nowait postinstall skipifsilent

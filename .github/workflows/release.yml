@@ -42,7 +42,7 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsqlite3-dev dpkg-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsqlite3-dev libsecret-1-dev dpkg-dev
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
@@ -70,19 +70,19 @@ jobs:
 
           cat << 'EOF' > "$PKG_DIR/DEBIAN/control"
           Package: pulsetrack
-          Version: 1.0.0
+          Version: 2.0.0
           Section: utils
           Priority: optional
           Architecture: amd64
-          Depends: libgtk-3-0, libsqlite3-0, libnotify4
-          Maintainer: Timur Chernykh
-          Description: Cross-platform offline personal tracker for sleep, habits, workouts, body metrics, and calendar.
+          Depends: libgtk-3-0, libsqlite3-0, libnotify4, libsecret-1-0
+          Maintainer: PulseTrack Open Source
+          Description: Cross-platform personal tracker for sleep (365 days), habits, workouts, nutrition (KBZhU), body metrics, and calendar.
           EOF
 
           cat << 'EOF' > "$PKG_DIR/usr/share/applications/pulsetrack.desktop"
           [Desktop Entry]
           Name=PulseTrack
-          Comment=Personal Habit, Sleep & Workout Tracker
+          Comment=Personal Habit, Sleep, Nutrition & Workout Tracker
           Exec=/opt/pulsetrack/pulsetrack
           Icon=pulsetrack
           Terminal=false
@@ -114,18 +114,27 @@ jobs:
           if [ ! -d "android" ]; then
             flutter create --platforms=android --org com.pulsetrack --project-name pulsetrack .
           fi
-          # Strip any default INTERNET permission and allow local POST_NOTIFICATIONS (Android 13+)
-          sed -i '/android.permission.INTERNET/d' android/app/src/main/AndroidManifest.xml || true
+          # Declare only minimal permissions: POST_NOTIFICATIONS + INTERNET (strictly opt-in for Open Food Facts barcode/search)
           if ! grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml; then
             sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' android/app/src/main/AndroidManifest.xml
           fi
-          # Enable core library desugaring and compileSdk 36 for Android plugins
+          if ! grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          fi
+          # Disable Android Auto Backup to prevent secure storage key unwrap failures on restore
+          if ! grep -q "android:allowBackup" android/app/src/main/AndroidManifest.xml; then
+            sed -i 's|<application|<application android:allowBackup="false" android:fullBackupContent="false"|' android/app/src/main/AndroidManifest.xml
+          fi
+          # Configure compileSdk 36, minSdk 23, and core library desugaring
           if [ -f "android/app/build.gradle.kts" ]; then
             sed -i 's|compileSdk = flutter.compileSdkVersion|compileSdk = 36|' android/app/build.gradle.kts
+            sed -i 's|minSdk = flutter.minSdkVersion|minSdk = 23|' android/app/build.gradle.kts
             sed -i 's|compileOptions {|compileOptions {\n        isCoreLibraryDesugaringEnabled = true|' android/app/build.gradle.kts
             echo -e '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}' >> android/app/build.gradle.kts
           elif [ -f "android/app/build.gradle" ]; then
             sed -i 's|compileSdk = flutter.compileSdkVersion|compileSdk = 36|' android/app/build.gradle
+            sed -i 's|minSdk = flutter.minSdkVersion|minSdk = 23|' android/app/build.gradle
+            sed -i 's|minSdkVersion flutter.minSdkVersion|minSdkVersion 23|' android/app/build.gradle
             sed -i 's|compileOptions {|compileOptions {\n        coreLibraryDesugaringEnabled true|' android/app/build.gradle
             echo -e '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}' >> android/app/build.gradle
           fi

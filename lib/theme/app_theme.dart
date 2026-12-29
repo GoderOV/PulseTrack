@@ -1,24 +1,7 @@
 import 'package:flutter/material.dart';
 
-enum AppAccent {
-  mono('Монохром (Talmo)', Color(0xFF0A0A0A)),
-  good('Зелёный', Color(0xFF2E6B46)),
-  info('Сланец', Color(0xFF3D5A80)),
-  coral('Коралл', Color(0xFFA8322B));
-
-  final String label;
-  final Color color;
-  const AppAccent(this.label, this.color);
-
-  static AppAccent fromName(String? name) {
-    for (final a in values) {
-      if (a.name == name) return a;
-    }
-    return AppAccent.mono;
-  }
-}
-
-/// Exact design tokens extracted from live Talmo demo (https://demo.codeandchill.store/talmo/).
+/// Cohesive Talmo-inspired design tokens for BOTH Light and Dark themes.
+/// Every screen in v2.0.0 uses `PlannerColors.of(context)` — zero hardcoded dark cards on light bg!
 class PlannerColors {
   final bool isDark;
   final Color bg;
@@ -46,8 +29,8 @@ class PlannerColors {
   final Color warn;
   final Color mark;
   final Color emptyTile;
+  final Color accentBlue;
 
-  // Kept for semantic charts & legacy references
   static const Color coral = Color(0xFFA8322B);
   static const Color olive = Color(0xFF2E6B46);
   static const Color sky = Color(0xFF3D5A80);
@@ -82,64 +65,67 @@ class PlannerColors {
     required this.warn,
     required this.mark,
     required this.emptyTile,
+    required this.accentBlue,
   });
 
   static const PlannerColors light = PlannerColors._(
     isDark: false,
-    bg: Color(0xFFE5E5E2), // --stone-ground
-    surface: Color(0xFFF2F2F2), // --paper
-    surfaceAlt: Color(0xFFEDEDED), // --paper-2
-    raised: Color(0xFFFAFAFA), // --white-1 (floating nav, buttons, inputs)
-    row: Color(0xFFEBE9E9), // --paper-3
-    well: Color(0xFFD8D6D4), // --stone-1
-    border: Color(0x14080808), // --line
-    borderStrong: Color(0x26080808), // --line-2
-    ink: Color(0xFF0A0A0A), // --black-2
+    bg: Color(0xFFE5E5E2),
+    surface: Color(0xFFF5F5F3),
+    surfaceAlt: Color(0xFFEDEDEA),
+    raised: Color(0xFFFCFCFA),
+    row: Color(0xFFEBEAE6),
+    well: Color(0xFFDAD8D4),
+    border: Color(0x14080808),
+    borderStrong: Color(0x28080808),
+    ink: Color(0xFF0A0A0A),
     ink2: Color(0xFF242424),
-    muted: Color(0xFF575655), // --grey-text
-    inkCard: Color(0xFF080808), // .card--ink / .kpi--ink
-    inkCardText: Color(0xFFE0E0E0),
-    inkCardMuted: Color(0xFFA4A4A4),
-    inkCardTrack: Color(0xFF3B3B3B),
-    inkCardFill: Color(0xFFF4F4F4),
+    muted: Color(0xFF5D5C5A),
+    inkCard: Color(0xFF0B0B0C),
+    inkCardText: Color(0xFFF2F2F0),
+    inkCardMuted: Color(0xFFA8A8A5),
+    inkCardTrack: Color(0xFF343438),
+    inkCardFill: Color(0xFFF4F4F2),
     pillBg: Color(0xFF0A0A0A),
-    pillFg: Color(0xFFF4F4F4),
-    good: Color(0xFF2E6B46),
-    goodSoft: Color(0x1F2E6B46),
-    bad: Color(0xFFA8322B),
-    badSoft: Color(0x1AA8322B),
-    warn: Color(0xFF8A5A00),
-    mark: Color(0xFFD8D6D4),
-    emptyTile: Color(0xFFD8D6D4),
+    pillFg: Color(0xFFF6F6F4),
+    good: Color(0xFF247A48),
+    goodSoft: Color(0x1F247A48),
+    bad: Color(0xFFB3322B),
+    badSoft: Color(0x1AB3322B),
+    warn: Color(0xFF9A6500),
+    mark: Color(0xFFD8D6D1),
+    emptyTile: Color(0xFFDCDAD6),
+    accentBlue: Color(0xFF355C8A),
   );
 
   static const PlannerColors dark = PlannerColors._(
     isDark: true,
-    bg: Color(0xFF0D0D0D),
-    surface: Color(0xFF161616),
-    surfaceAlt: Color(0xFF1C1C1C),
-    raised: Color(0xFF262626),
-    row: Color(0xFF1F1F1F),
-    well: Color(0xFF2B2B2B),
-    border: Color(0x14FFFFFF),
-    borderStrong: Color(0x26FFFFFF),
-    ink: Color(0xFFE0E0E0),
-    ink2: Color(0xFFC9C9C9),
-    muted: Color(0xFFA4A4A4),
-    inkCard: Color(0xFF050505),
-    inkCardText: Color(0xFFE0E0E0),
-    inkCardMuted: Color(0xFFA4A4A4),
-    inkCardTrack: Color(0xFF2B2B2B),
-    inkCardFill: Color(0xFFE0E0E0),
-    pillBg: Color(0xFFE0E0E0),
-    pillFg: Color(0xFF0A0A0A),
-    good: Color(0xFF7FC79B),
-    goodSoft: Color(0x217FC79B),
+    bg: Color(0xFF0C0C0D),
+    surface: Color(0xFF161618),
+    surfaceAlt: Color(0xFF1E1E21),
+    raised: Color(0xFF252529),
+    row: Color(0xFF1C1C1F),
+    well: Color(0xFF2B2B30),
+    border: Color(0x17FFFFFF),
+    borderStrong: Color(0x2EFFFFFF),
+    ink: Color(0xFFEAEAE8),
+    ink2: Color(0xFFCFCFCC),
+    muted: Color(0xFF9E9EA0),
+    inkCard: Color(0xFF060607),
+    inkCardText: Color(0xFFF0F0EE),
+    inkCardMuted: Color(0xFF9E9EA0),
+    inkCardTrack: Color(0xFF2C2C31),
+    inkCardFill: Color(0xFFEAEAE8),
+    pillBg: Color(0xFFEAEAE8),
+    pillFg: Color(0xFF0C0C0D),
+    good: Color(0xFF5DC486),
+    goodSoft: Color(0x245DC486),
     bad: Color(0xFFF08A80),
-    badSoft: Color(0x21F08A80),
-    warn: Color(0xFFE0B05C),
-    mark: Color(0xFF575655),
-    emptyTile: Color(0xFF2B2B2B),
+    badSoft: Color(0x24F08A80),
+    warn: Color(0xFFE5B85B),
+    mark: Color(0xFF3A3A3F),
+    emptyTile: Color(0xFF26262B),
+    accentBlue: Color(0xFF7CA7D9),
   );
 
   static PlannerColors of(BuildContext context) {
@@ -147,17 +133,23 @@ class PlannerColors {
   }
 
   List<BoxShadow> get shadow => isDark
-      ? [const BoxShadow(color: Color(0x66000000), blurRadius: 2, offset: Offset(0, 1)), const BoxShadow(color: Color(0xA6000000), blurRadius: 26, spreadRadius: -14, offset: Offset(0, 12))]
-      : [const BoxShadow(color: Color(0x0A080808), blurRadius: 1, offset: Offset(0, 1)), const BoxShadow(color: Color(0x2E080808), blurRadius: 26, spreadRadius: -16, offset: Offset(0, 14))];
+      ? [
+          const BoxShadow(color: Color(0x66000000), blurRadius: 2, offset: Offset(0, 1)),
+          const BoxShadow(color: Color(0x99000000), blurRadius: 24, spreadRadius: -14, offset: Offset(0, 12)),
+        ]
+      : [
+          const BoxShadow(color: Color(0x0D080808), blurRadius: 2, offset: Offset(0, 1)),
+          const BoxShadow(color: Color(0x24080808), blurRadius: 24, spreadRadius: -16, offset: Offset(0, 12)),
+        ];
 
   BoxDecoration card({bool inverted = false, bool highlight = false, double radius = 24}) {
     return BoxDecoration(
-      color: inverted ? inkCard.withOpacity(0.96) : surface.withOpacity(isDark ? 0.84 : 0.88),
+      color: inverted ? inkCard : surface.withOpacity(isDark ? 0.90 : 0.94),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: inverted
-            ? const Color(0x24FFFFFF)
-            : (highlight ? ink.withOpacity(0.35) : (isDark ? const Color(0x22FFFFFF) : const Color(0x18080808))),
+            ? const Color(0x26FFFFFF)
+            : (highlight ? ink.withOpacity(0.32) : (isDark ? const Color(0x20FFFFFF) : const Color(0x16080808))),
         width: 1,
       ),
       boxShadow: shadow,
@@ -165,50 +157,8 @@ class PlannerColors {
   }
 }
 
-/// Compile-time constants kept for legacy screens compatibility.
-class AppColors {
-  static bool isDark = false;
-  static Color dynamicAccent = const Color(0xFF0A0A0A);
-
-  static const Color coral = Color(0xFFA8322B);
-  static const Color olive = Color(0xFF2E6B46);
-  static const Color skyBlue = Color(0xFF3D5A80);
-  static const Color indigo = Color(0xFF575655);
-  static const Color violet = Color(0xFF646464);
-  static const Color amber = Color(0xFF8A5A00);
-
-  static const Color bgDeep = Color(0xFF0D0D0D);
-  static const Color bgDeepIndigo = Color(0xFF161616);
-  static const Color bgSurface = Color(0xFF161616);
-  static const Color bgCard = Color(0xFF1C1C1C);
-  static const Color bgElevated = Color(0xFF262626);
-  static const Color borderMuted = Color(0xFF2C2C2E);
-  static const Color textPrimary = Color(0xFFE0E0E0);
-  static const Color textSecondary = Color(0xFFA4A4A4);
-  static const Color accentBlue = Color(0xFFE0E0E0);
-  static const Color accentGreen = Color(0xFF7FC79B);
-  static const Color accentPeach = Color(0xFFE0E0E0);
-  static const Color accentMint = Color(0xFF7FC79B);
-  static const Color accentCrimson = Color(0xFFF08A80);
-  static const Color accentEmerald = Color(0xFF2E6B46);
-  static const Color sleepEmpty = Color(0xFF2B2B2B);
-
-  static const LinearGradient backgroundGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF0D0D0D), Color(0xFF161616)],
-  );
-
-  static BoxDecoration glassCard({bool highlight = false}) {
-    final c = isDark ? PlannerColors.dark : PlannerColors.light;
-    return c.card(highlight: highlight);
-  }
-}
-
 class AppTheme {
-  static ThemeData buildTheme({required bool isDark, required Color accent}) {
-    AppColors.isDark = isDark;
-    AppColors.dynamicAccent = accent;
+  static ThemeData buildTheme({required bool isDark}) {
     final c = isDark ? PlannerColors.dark : PlannerColors.light;
 
     return ThemeData(
@@ -235,6 +185,17 @@ class AppTheme {
           side: BorderSide(color: c.border, width: 1),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: c.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: c.inkCard,
+        contentTextStyle: TextStyle(color: c.inkCardText, fontSize: 13),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      dividerTheme: DividerThemeData(color: c.border, space: 1),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: c.pillBg,
@@ -249,15 +210,32 @@ class AppTheme {
           foregroundColor: c.ink,
           backgroundColor: c.raised,
           side: BorderSide(color: c.borderStrong),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return c.pillBg;
+            return c.raised;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return c.pillFg;
+            return c.ink;
+          }),
+          side: WidgetStateProperty.all(BorderSide(color: c.border)),
+          shape: WidgetStateProperty.all(RoundedRectangleBorder(borderRadius: BorderRadius.circular(99))),
+          textStyle: WidgetStateProperty.all(const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: c.raised,
-        labelStyle: TextStyle(color: c.muted, fontSize: 13),
-        hintStyle: TextStyle(color: c.muted.withOpacity(0.8), fontSize: 13),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        labelStyle: TextStyle(color: c.muted, fontSize: 12.5),
+        hintStyle: TextStyle(color: c.muted.withOpacity(0.75), fontSize: 13),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: c.border),

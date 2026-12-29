@@ -1,10 +1,10 @@
 name: pulsetrack
-description: Cross-platform personal tracker for sleep (365 days), habits, workouts, body metrics, and calendar.
+description: Cross-platform personal tracker for sleep (365 days), habits, workouts, nutrition (KBZhU), body metrics, and calendar.
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+20
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: '>=3.5.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -19,6 +19,9 @@ dependencies:
   shared_preferences: ^2.2.3
   flutter_local_notifications: ^17.2.4
   timezone: ^0.9.4
+  http: ^1.2.2
+  window_manager: ^0.5.1
+  flutter_secure_storage: ^10.0.0
 
 dev_dependencies:
   flutter_test:
