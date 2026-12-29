@@ -1,0 +1,6 @@
+{
+  "name": "pulsetrack-tauri",
+  "private": true,
+  "version": "1.0.0",
+  "description": "PulseTrack Liquid Glass Desktop App (Tauri 2 + HTML/CSS/JS + Rust)"
+}

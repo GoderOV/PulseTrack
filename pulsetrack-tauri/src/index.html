@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseTrack — Liquid OS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div id="app-root" class="app-shell">
+    <!-- Top Utility Bar -->
+    <header class="topbar">
+      <div class="brand" id="brand-home">
+        <div class="brand-mark">PT</div>
+        <div class="brand-meta">
+          <div class="brand-title">PulseTrack</div>
+          <div class="brand-sub">Liquid OS · Tauri 2</div>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="live-clock" id="live-clock">00:00:00</div>
+        <div class="month-switcher">
+          <button class="icon-mini" id="prev-month" title="Предыдущий месяц">‹</button>
+          <span id="month-label">Дек 2026</span>
+          <button class="icon-mini" id="next-month" title="Следующий месяц">›</button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="round-btn" id="btn-theme" title="Сменить тему">◐</button>
+        <button class="round-btn" id="btn-orient" title="Вертикальный / Горизонтальный режим">▯</button>
+        <button class="round-btn" id="btn-settings" title="Настройки">⚙</button>
+        <button class="pill-cta" id="btn-quick-add">+ Новое</button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Viewport -->
+    <main id="main-view" class="main-view"></main>
+
+    <!-- Floating Frosted Bottom Pill Nav (matching reference 132747-132857) -->
+    <nav class="floating-dock" id="floating-dock" aria-label="Навигация">
+      <div class="dock-pill-bg" id="dock-pill-bg"></div>
+      <button class="dock-btn active" data-tab="today"><span>⊞</span><em>Сегодня</em></button>
+      <button class="dock-btn" data-tab="calendar"><span>📅</span><em>Календарь</em></button>
+      <button class="dock-btn" data-tab="habits"><span>✓</span><em>Привычки</em></button>
+      <button class="dock-btn" data-tab="sleep"><span>☾</span><em>Сон 365</em></button>
+      <button class="dock-btn" data-tab="sport"><span>⚡</span><em>Спорт</em></button>
+      <button class="dock-btn" data-tab="nutrition"><span>🥗</span><em>Питание</em></button>
+      <button class="dock-btn" data-tab="metrics"><span>⚖</span><em>Параметры</em></button>
+      <button class="dock-btn" data-tab="summary"><span>◈</span><em>Итоги</em></button>
+    </nav>
+  </div>
+
+  <!-- Modal Host -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div id="modal-card" class="glass-card modal-card"></div>
+  </div>
+
+  <!-- Toast Host -->
+  <div id="toast-host" class="toast-host"></div>
+
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
