@@ -100,32 +100,32 @@ class PlannerColors {
 
   static const PlannerColors dark = PlannerColors._(
     isDark: true,
-    bg: Color(0xFF0C0C0D),
-    surface: Color(0xFF161618),
-    surfaceAlt: Color(0xFF1E1E21),
-    raised: Color(0xFF252529),
-    row: Color(0xFF1C1C1F),
-    well: Color(0xFF2B2B30),
-    border: Color(0x17FFFFFF),
-    borderStrong: Color(0x2EFFFFFF),
-    ink: Color(0xFFEAEAE8),
-    ink2: Color(0xFFCFCFCC),
-    muted: Color(0xFF9E9EA0),
-    inkCard: Color(0xFF060607),
-    inkCardText: Color(0xFFF0F0EE),
-    inkCardMuted: Color(0xFF9E9EA0),
-    inkCardTrack: Color(0xFF2C2C31),
-    inkCardFill: Color(0xFFEAEAE8),
-    pillBg: Color(0xFFEAEAE8),
-    pillFg: Color(0xFF0C0C0D),
-    good: Color(0xFF5DC486),
-    goodSoft: Color(0x245DC486),
-    bad: Color(0xFFF08A80),
-    badSoft: Color(0x24F08A80),
-    warn: Color(0xFFE5B85B),
-    mark: Color(0xFF3A3A3F),
-    emptyTile: Color(0xFF26262B),
-    accentBlue: Color(0xFF7CA7D9),
+    bg: Color(0xFF07111E),
+    surface: Color(0xFF122036),
+    surfaceAlt: Color(0xFF182A46),
+    raised: Color(0xFF1D3152),
+    row: Color(0xFF162742),
+    well: Color(0xFF233759),
+    border: Color(0x22FFFFFF),
+    borderStrong: Color(0x36FFFFFF),
+    ink: Color(0xFFF1F5F9),
+    ink2: Color(0xFFCBD5E1),
+    muted: Color(0xFF8DA2BD),
+    inkCard: Color(0xFF091322),
+    inkCardText: Color(0xFFF1F5F9),
+    inkCardMuted: Color(0xFF8DA2BD),
+    inkCardTrack: Color(0xFF233759),
+    inkCardFill: Color(0xFFF1F5F9),
+    pillBg: Color(0xFFF1F5F9),
+    pillFg: Color(0xFF07111E),
+    good: Color(0xFF34D399),
+    goodSoft: Color(0x2634D399),
+    bad: Color(0xFFF87171),
+    badSoft: Color(0x24F87171),
+    warn: Color(0xFFFBBF24),
+    mark: Color(0xFF2A4268),
+    emptyTile: Color(0xFF1E304D),
+    accentBlue: Color(0xFF60A5FA),
   );
 
   static PlannerColors of(BuildContext context) {
@@ -145,8 +145,8 @@ class PlannerColors {
   BoxDecoration card({bool inverted = false, bool highlight = false, double radius = 24}) {
     return BoxDecoration(
       color: inverted
-          ? inkCard.withValues(alpha: 0.92)
-          : (isDark ? const Color(0xB8181A20) : const Color(0xCCFFFFFF)),
+          ? inkCard.withValues(alpha: 0.90)
+          : (isDark ? const Color(0x98142238) : const Color(0xCCFFFFFF)),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: inverted

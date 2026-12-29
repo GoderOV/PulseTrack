@@ -54,7 +54,7 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
 
   bool _checkedPin = false;
   bool _unlocked = false;
-  bool _isDark = false;
+  bool _isDark = true; // Midnight-blue Liquid Glass default matching references
 
   @override
   void initState() {
@@ -64,7 +64,7 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
 
   Future<void> _initApp() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedDark = prefs.getBool(_darkPrefKey) ?? false;
+    final savedDark = prefs.getBool(_darkPrefKey) ?? true;
     final has = await PinService.hasPin();
     if (!mounted) return;
     setState(() {

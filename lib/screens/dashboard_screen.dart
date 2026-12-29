@@ -285,12 +285,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final dayWorkouts = _workoutsYear.where((w) => w.date == selKey).toList();
     final overallPct = ((dayHabitPct + taskPct + waterPct + stepsPct + (sleepLvl != null ? 1.0 : 0.0)) / 5 * 100).round();
 
-    final avgSleep = _sleepYear.isEmpty
-        ? '—'
-        : '${(_sleepYear.values.fold<double>(0, (s, e) => s + e.estimatedHours) / _sleepYear.length).toStringAsFixed(1)} ч';
-    final totalTonnage = _workoutsYear.fold<double>(0, (s, w) => s + w.tonnage);
-    final totalPushups = _workoutsYear.where((w) => w.exercise.toLowerCase().contains('отжим')).fold<int>(0, (s, w) => s + w.totalReps);
-
     double chest = 0, core = 0, arms = 0, legs = 0;
     for (final w in _workoutsYear) {
       final ex = w.exercise.toLowerCase();
@@ -304,34 +298,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final weekDays = List.generate(7, (i) => monday.add(Duration(days: i)));
 
     final greeting = _profile.displayName.isNotEmpty ? 'Привет, ${_profile.displayName}' : 'Сегодня';
-
-    final kpis = narrow
-        ? Column(
-            children: [
-              Row(children: [
-                Expanded(child: TalmoKpiCard(inverted: true, icon: Icons.bolt_rounded, label: 'Прогресс дня', value: '$overallPct%', numericTarget: overallPct.toDouble(), numericSuffix: '%', delta: '$dayHabitDone/${_habits.length} привычек', deltaPositive: overallPct >= 50)),
-                const SizedBox(width: 12),
-                Expanded(child: TalmoKpiCard(icon: Icons.bedtime_outlined, label: 'Средний сон', value: avgSleep, delta: '${_sleepYear.length} дн.', deltaPositive: _sleepYear.isNotEmpty, onTap: widget.onNavigateToSleep)),
-              ]),
-              const SizedBox(height: 12),
-              Row(children: [
-                Expanded(child: TalmoKpiCard(icon: Icons.water_drop_outlined, label: 'Вода сегодня', value: '$_waterMl мл', delta: 'цель ${_profile.waterGoalMl}', deltaPositive: _waterMl >= _profile.waterGoalMl)),
-                const SizedBox(width: 12),
-                Expanded(child: TalmoKpiCard(icon: Icons.local_fire_department_outlined, label: 'Калории', value: '$kcalToday', delta: 'цель $_targetKcal', deltaPositive: kcalToday > 0, onTap: widget.onNavigateToNutrition)),
-              ]),
-            ],
-          )
-        : Row(
-            children: [
-              Expanded(child: TalmoKpiCard(inverted: true, icon: Icons.bolt_rounded, label: 'Прогресс дня', value: '$overallPct%', numericTarget: overallPct.toDouble(), numericSuffix: '%', delta: '$dayHabitDone/${_habits.length} привычек', deltaPositive: overallPct >= 50)),
-              const SizedBox(width: 14),
-              Expanded(child: TalmoKpiCard(icon: Icons.bedtime_outlined, label: 'Средний сон (${_selectedDay.year})', value: avgSleep, delta: '${_sleepYear.length} дн. отмечено', deltaPositive: _sleepYear.isNotEmpty, onTap: widget.onNavigateToSleep)),
-              const SizedBox(width: 14),
-              Expanded(child: TalmoKpiCard(icon: Icons.water_drop_outlined, label: 'Вода сегодня', value: '$_waterMl мл', delta: '${(waterPct * 100).round()}% из ${_profile.waterGoalMl}', deltaPositive: _waterMl >= _profile.waterGoalMl)),
-              const SizedBox(width: 14),
-              Expanded(child: TalmoKpiCard(icon: Icons.fitness_center, label: 'Спорт (${_selectedDay.year})', value: '${_workoutsYear.length} тр.', delta: totalPushups > 0 ? '$totalPushups отжим.' : '${totalTonnage.toStringAsFixed(0)} кг', deltaPositive: _workoutsYear.isNotEmpty, onTap: widget.onNavigateToWorkouts)),
-            ],
-          );
 
     return ListView(
       padding: EdgeInsets.fromLTRB(narrow ? 14 : 26, 10, narrow ? 14 : 26, 36),
@@ -359,51 +325,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       trailing: const LiveClockBadge(),
                     ),
 
-                    StaggerReveal(child: kpis),
-                    const SizedBox(height: 16),
-
-                    // Balanced Bento Row: Left (7) Top Habits & Tasks | Right (5) Water + Sleep Dial + Steps Ring
+                    // 1:1 Reference Top Bento Row: Readiness Gauge (4) | Water & Sleep Dial (5) | Contrast Steps (3)
                     narrow
                         ? Column(children: [
-                            StaggerReveal(delayMs: 60, child: _todayPlanCard(c, weekDays, selKey)),
+                            StaggerReveal(child: _readinessCard(c, overallPct, dayHabitPct, waterPct, stepsPct)),
                             const SizedBox(height: 16),
-                            StaggerReveal(delayMs: 120, child: _darkSpotlightCard(c, waterPct, kcalToday, kcalPct)),
+                            StaggerReveal(delayMs: 60, child: _darkSpotlightCard(c, waterPct, kcalToday, kcalPct)),
                             const SizedBox(height: 16),
-                            StaggerReveal(delayMs: 160, child: _stepsGlassCard(c)),
+                            StaggerReveal(delayMs: 100, child: _stepsGlassCard(c)),
                           ])
                         : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Expanded(flex: 7, child: StaggerReveal(delayMs: 60, child: _todayPlanCard(c, weekDays, selKey))),
+                            Expanded(flex: 4, child: StaggerReveal(child: _readinessCard(c, overallPct, dayHabitPct, waterPct, stepsPct))),
                             const SizedBox(width: 16),
-                            Expanded(
-                              flex: 5,
-                              child: Column(
-                                children: [
-                                  StaggerReveal(delayMs: 120, child: _darkSpotlightCard(c, waterPct, kcalToday, kcalPct)),
-                                  const SizedBox(height: 16),
-                                  StaggerReveal(delayMs: 160, child: _stepsGlassCard(c)),
-                                ],
-                              ),
-                            ),
+                            Expanded(flex: 5, child: StaggerReveal(delayMs: 60, child: _darkSpotlightCard(c, waterPct, kcalToday, kcalPct))),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 3, child: StaggerReveal(delayMs: 100, child: _stepsGlassCard(c))),
                           ]),
                     const SizedBox(height: 16),
 
+                    // Second Bento Row: Focus & Habits (7) | Dual Body Muscle Heatmap (5)
                     narrow
                         ? Column(children: [
-                            StaggerReveal(delayMs: 200, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct)),
+                            StaggerReveal(delayMs: 140, child: _todayPlanCard(c, weekDays, selKey)),
                             const SizedBox(height: 16),
-                            StaggerReveal(delayMs: 240, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs)),
-                            const SizedBox(height: 16),
-                            StaggerReveal(delayMs: 280, child: _aiCoachCard(c)),
+                            StaggerReveal(delayMs: 180, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs)),
                           ])
                         : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Expanded(flex: 6, child: StaggerReveal(delayMs: 200, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct))),
+                            Expanded(flex: 7, child: StaggerReveal(delayMs: 140, child: _todayPlanCard(c, weekDays, selKey))),
                             const SizedBox(width: 16),
-                            Expanded(flex: 6, child: StaggerReveal(delayMs: 240, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs))),
+                            Expanded(flex: 5, child: StaggerReveal(delayMs: 180, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs))),
                           ]),
-                    if (!narrow) ...[
-                      const SizedBox(height: 16),
-                      StaggerReveal(delayMs: 280, child: _aiCoachCard(c)),
-                    ],
+                    const SizedBox(height: 16),
+
+                    // Third Bento Row: Progress Bars (6) | AI Coach (6)
+                    narrow
+                        ? Column(children: [
+                            StaggerReveal(delayMs: 220, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct)),
+                            const SizedBox(height: 16),
+                            StaggerReveal(delayMs: 260, child: _aiCoachCard(c)),
+                          ])
+                        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Expanded(flex: 6, child: StaggerReveal(delayMs: 220, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct))),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 6, child: StaggerReveal(delayMs: 260, child: _aiCoachCard(c))),
+                          ]),
                   ],
                 ),
                 // Subtle celebration burst when completing all today's habits/tasks
@@ -413,6 +378,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _readinessCard(PlannerColors c, int overallPct, double habitPct, double waterPct, double stepsPct) {
+    return GlassCard(
+      radius: 24,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('ГОТОВНОСТЬ ДНЯ', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: c.muted)),
+              const Spacer(),
+              Text(overallPct >= 70 ? 'Высокая' : 'В процессе', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.good)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              RadialTickGauge(score: overallPct, size: 116, label: 'из 100'),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  children: [
+                    AnimatedProgressBar(label: 'Привычки', progress: habitPct, color: c.good, height: 7),
+                    const SizedBox(height: 10),
+                    AnimatedProgressBar(label: 'Вода', progress: waterPct, color: c.accentBlue, height: 7),
+                    const SizedBox(height: 10),
+                    AnimatedProgressBar(label: 'Шаги', progress: stepsPct, color: const Color(0xFF818CF8), height: 7),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -677,13 +679,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _stepsGlassCard(PlannerColors c) {
+    final fg = c.isDark ? const Color(0xFF0A0F18) : const Color(0xFFF8FAFC);
+    final muted = c.isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8);
+    final pct = (_stepsToday / _profile.stepsGoal).clamp(0.0, 1.0);
     return GlassCard(
+      contrast: true,
       radius: 24,
-      padding: const EdgeInsets.all(18),
-      child: StepsProgressRing(
-        steps: _stepsToday,
-        goal: _profile.stepsGoal,
-        onUpdateSteps: _setSteps,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('ШАГИ', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: muted)),
+              Text('${(pct * 100).round()}%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('${(_stepsToday / 1000).toStringAsFixed(1)}k', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: fg, letterSpacing: -1)),
+          Text('из ${(_profile.stepsGoal / 1000).toStringAsFixed(1)}k шагов', style: TextStyle(fontSize: 12, color: muted)),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 6,
+            children: [
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(foregroundColor: fg, backgroundColor: Colors.transparent, side: BorderSide(color: muted.withValues(alpha: 0.45)), padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6), minimumSize: Size.zero),
+                onPressed: () => _setSteps(_stepsToday + 1000),
+                child: const Text('+1 000', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+              ),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(foregroundColor: muted, backgroundColor: Colors.transparent, side: BorderSide(color: muted.withValues(alpha: 0.3)), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), minimumSize: Size.zero),
+                onPressed: () => _setSteps(_stepsToday - 1000),
+                child: const Text('-1 000', style: TextStyle(fontSize: 11.5)),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

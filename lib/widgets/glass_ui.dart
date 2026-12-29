@@ -80,6 +80,7 @@ class _GlowOrb extends StatelessWidget {
 class GlassCard extends StatelessWidget {
   final Widget child;
   final bool inverted;
+  final bool contrast;
   final double radius;
   final EdgeInsetsGeometry padding;
   final double blurSigma;
@@ -88,9 +89,10 @@ class GlassCard extends StatelessWidget {
     super.key,
     required this.child,
     this.inverted = false,
+    this.contrast = false,
     this.radius = 24,
     this.padding = const EdgeInsets.all(20),
-    this.blurSigma = 16,
+    this.blurSigma = 20,
   });
 
   @override
@@ -98,24 +100,21 @@ class GlassCard extends StatelessWidget {
     final c = PlannerColors.of(context);
     final isDark = c.isDark;
 
-    final fillColors = inverted
-        ? [
-            const Color(0xE80D1117),
-            const Color(0xDA07090D),
-          ]
-        : isDark
-            ? [
-                const Color(0xB81B1D24),
-                const Color(0xA6121318),
-              ]
-            : [
-                const Color(0xCCFFFFFF),
-                const Color(0xB5F3F4F2),
-              ];
+    final fillColors = contrast
+        ? (isDark
+            ? [const Color(0xF2EEF2F6), const Color(0xE8E2E8F0)]
+            : [const Color(0xEE0F172A), const Color(0xE409111E)])
+        : inverted
+            ? [const Color(0xE60B1526), const Color(0xDC060D1A)]
+            : isDark
+                ? [const Color(0x9C152540), const Color(0x880E1A2E)]
+                : [const Color(0xD4FFFFFF), const Color(0xBDF2F5F9)];
 
-    final borderColor = inverted
-        ? const Color(0x38FFFFFF)
-        : (isDark ? const Color(0x2EFFFFFF) : const Color(0x99FFFFFF));
+    final borderColor = contrast
+        ? const Color(0x66FFFFFF)
+        : inverted
+            ? const Color(0x36FFFFFF)
+            : (isDark ? const Color(0x2EFFFFFF) : const Color(0xAAFFFFFF));
 
     return Container(
       decoration: BoxDecoration(
@@ -621,7 +620,7 @@ class RadialTickGauge extends StatelessWidget {
           painter: _RadialTickPainter(
             fraction: (val / 100.0).clamp(0.0, 1.0),
             activeColor: activeColor,
-            inactiveColor: c.inkCardTrack,
+            inactiveColor: c.well,
           ),
           child: Center(
             child: Column(
@@ -632,12 +631,12 @@ class RadialTickGauge extends StatelessWidget {
                   style: TextStyle(
                     fontSize: size * 0.27,
                     fontWeight: FontWeight.w700,
-                    color: c.inkCardText,
+                    color: c.ink,
                     letterSpacing: -1,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                Text(label, style: TextStyle(fontSize: 11, color: c.inkCardMuted, fontWeight: FontWeight.w500)),
+                Text(label, style: TextStyle(fontSize: 11, color: c.muted, fontWeight: FontWeight.w500)),
               ],
             ),
           ),
