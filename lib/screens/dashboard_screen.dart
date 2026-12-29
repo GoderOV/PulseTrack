@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/db_helper.dart';
 import '../models/models.dart';
+import '../services/ai_coach_service.dart';
 import '../services/health_calculator.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass_ui.dart';
@@ -52,6 +53,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   NutritionLog? _dayNutrition;
   int _targetKcal = 2400;
   int _celebrationTrigger = 0;
+  List<AiInsight> _aiInsights = [];
 
   static const _weekdaysShort = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
   static const _weekdaysFull = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
@@ -97,6 +99,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final tasks = await _db.getTasksForDate(selKey);
     final nutr = await _db.getNutritionForDate(selKey);
     final metrics = await _db.getBodyMetrics();
+    final insights = await AiCoachService.instance.generateLocalInsights();
 
     double? weight;
     double? height;
@@ -122,8 +125,92 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _dayTasks = tasks;
       _dayNutrition = nutr;
       _targetKcal = kcalGoal;
+      _aiInsights = insights;
       _loading = false;
     });
+  }
+
+  Future<void> _openAiCoachDialog() async {
+    final c = PlannerColors.of(context);
+    final qCtrl = TextEditingController();
+    String? answer;
+    bool asking = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          backgroundColor: c.surface,
+          title: Row(
+            children: [
+              Icon(Icons.auto_awesome, color: c.good, size: 20),
+              const SizedBox(width: 8),
+              Text('ИИ-помощник PulseTrack', style: TextStyle(color: c.ink, fontSize: 17, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Анализ ваших локальных данных:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.muted)),
+                  const SizedBox(height: 8),
+                  ..._aiInsights.map((ins) => Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(12)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(ins.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink)),
+                            const SizedBox(height: 3),
+                            Text(ins.body, style: TextStyle(fontSize: 12, color: c.muted, height: 1.38)),
+                          ],
+                        ),
+                      )),
+                  const Divider(height: 20),
+                  Text('Задать вопрос облачному ИИ (опционально, по вашему API-ключу в Настройках):', style: TextStyle(fontSize: 11.5, color: c.muted)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(child: TextField(controller: qCtrl, decoration: const InputDecoration(hintText: 'Напр. Что улучшить в тренировках?', isDense: true))),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: asking
+                            ? null
+                            : () async {
+                                if (qCtrl.text.trim().isEmpty) return;
+                                setS(() => asking = true);
+                                final res = await AiCoachService.instance.askCloudCoach(qCtrl.text.trim());
+                                if (ctx.mounted) setS(() {
+                                  answer = res;
+                                  asking = false;
+                                });
+                              },
+                        child: Text(asking ? '...' : 'Спросить'),
+                      ),
+                    ],
+                  ),
+                  if (answer != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: c.goodSoft, borderRadius: BorderRadius.circular(12)),
+                      child: Text(answer!, style: TextStyle(fontSize: 12.5, color: c.ink, height: 1.4)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть'))],
+        ),
+      ),
+    );
   }
 
   Future<void> _selectDay(DateTime dt) async {
@@ -305,12 +392,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             StaggerReveal(delayMs: 200, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct)),
                             const SizedBox(height: 16),
                             StaggerReveal(delayMs: 240, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs)),
+                            const SizedBox(height: 16),
+                            StaggerReveal(delayMs: 280, child: _aiCoachCard(c)),
                           ])
                         : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Expanded(flex: 7, child: StaggerReveal(delayMs: 200, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct))),
+                            Expanded(flex: 6, child: StaggerReveal(delayMs: 200, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct))),
                             const SizedBox(width: 16),
-                            Expanded(flex: 5, child: StaggerReveal(delayMs: 240, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs))),
+                            Expanded(flex: 6, child: StaggerReveal(delayMs: 240, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs))),
                           ]),
+                    if (!narrow) ...[
+                      const SizedBox(height: 16),
+                      StaggerReveal(delayMs: 280, child: _aiCoachCard(c)),
+                    ],
                   ],
                 ),
                 // Subtle celebration burst when completing all today's habits/tasks
@@ -615,6 +708,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
           AnimatedProgressBar(label: 'Качество сна', progress: sleepPct, color: const Color(0xFF65A30D)),
           const SizedBox(height: 11),
           AnimatedProgressBar(label: 'Питание (КБЖУ к цели)', progress: kcalPct, color: const Color(0xFFD99B26)),
+        ],
+      ),
+    );
+  }
+
+  Widget _aiCoachCard(PlannerColors c) {
+    return GlassCard(
+      radius: 24,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome, size: 18, color: c.good),
+              const SizedBox(width: 8),
+              Text('ИИ-коуч и рекомендации', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: c.ink)),
+              const Spacer(),
+              FilledButton.tonalIcon(
+                onPressed: _openAiCoachDialog,
+                icon: const Icon(Icons.chat_bubble_outline, size: 15),
+                label: const Text('Спросить ИИ'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_aiInsights.isEmpty)
+            Text('Продолжайте отмечать сон, воду и тренировки — здесь появятся персональные советы.', style: TextStyle(fontSize: 12.5, color: c.muted))
+          else
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: _aiInsights.take(3).map((ins) => Container(
+                    constraints: const BoxConstraints(minWidth: 240, maxWidth: 420),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: c.surfaceAlt.withValues(alpha: 0.72), borderRadius: BorderRadius.circular(14), border: Border.all(color: c.border)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(ins.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink)),
+                        const SizedBox(height: 3),
+                        Text(ins.body, style: TextStyle(fontSize: 12, color: c.muted, height: 1.35)),
+                      ],
+                    ),
+                  )).toList(),
+            ),
         ],
       ),
     );

@@ -144,7 +144,7 @@ class _WaterGlassPainter extends CustomPainter {
       oldDelegate.level != level || oldDelegate.phase != phase;
 }
 
-/// Crisp, clearly visible human muscle heatmap with distinct contrast in BOTH Light and Dark mode.
+/// Dual Front + Back anatomical human muscle heatmap (inspired by Haeju / @haejuicyy).
 class BodyMuscleHeatmap extends StatefulWidget {
   final double chestScore;
   final double coreScore;
@@ -188,28 +188,31 @@ class _BodyMuscleHeatmapState extends State<BodyMuscleHeatmap> with SingleTicker
     final figure = AnimatedBuilder(
       animation: _pulse,
       builder: (context, _) => SizedBox(
-        width: widget.height * 0.58,
+        width: widget.height * 1.08,
         height: widget.height,
         child: CustomPaint(
-          painter: _BodyPainter(
+          painter: _DualBodyPainter(
             chest: widget.chestScore.clamp(0.0, 1.0),
             core: widget.coreScore.clamp(0.0, 1.0),
             arms: widget.armsScore.clamp(0.0, 1.0),
             legs: widget.legsScore.clamp(0.0, 1.0),
             pulse: _pulse.value,
             baseColor: c.well,
-            outlineColor: c.ink.withOpacity(0.45),
+            outlineColor: c.ink.withValues(alpha: 0.45),
+            labelColor: c.muted,
           ),
         ),
       ),
     );
 
     if (!widget.showLegend) return figure;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 14,
+      runSpacing: 10,
       children: [
         figure,
-        const SizedBox(width: 14),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -232,7 +235,7 @@ class _BodyMuscleHeatmapState extends State<BodyMuscleHeatmap> with SingleTicker
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 9, height: 9, decoration: BoxDecoration(color: pct > 0 ? color : c.well, shape: BoxShape.circle, border: Border.all(color: c.ink.withOpacity(0.25)))),
+        Container(width: 9, height: 9, decoration: BoxDecoration(color: pct > 0 ? color : c.well, shape: BoxShape.circle, border: Border.all(color: c.ink.withValues(alpha: 0.25)))),
         const SizedBox(width: 6),
         Text('$name: $pct%', style: TextStyle(fontSize: 11.5, color: c.muted, fontWeight: FontWeight.w500)),
       ],
@@ -240,7 +243,7 @@ class _BodyMuscleHeatmapState extends State<BodyMuscleHeatmap> with SingleTicker
   }
 }
 
-class _BodyPainter extends CustomPainter {
+class _DualBodyPainter extends CustomPainter {
   final double chest;
   final double core;
   final double arms;
@@ -248,8 +251,9 @@ class _BodyPainter extends CustomPainter {
   final double pulse;
   final Color baseColor;
   final Color outlineColor;
+  final Color labelColor;
 
-  _BodyPainter({
+  _DualBodyPainter({
     required this.chest,
     required this.core,
     required this.arms,
@@ -257,61 +261,104 @@ class _BodyPainter extends CustomPainter {
     required this.pulse,
     required this.baseColor,
     required this.outlineColor,
+    required this.labelColor,
   });
 
   Color _zoneColor(double score, Color activeColor) {
     if (score <= 0.01) return baseColor;
     final alpha = (0.45 + score * 0.42 + pulse * 0.12).clamp(0.0, 1.0);
-    return activeColor.withOpacity(alpha);
+    return activeColor.withValues(alpha: alpha);
+  }
+
+  void _paintSilhouette(Canvas canvas, double ox, double w, double h, bool isBack) {
+    final stroke = Paint()
+      ..color = outlineColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+
+    void fillPath(Path p, Color col) {
+      canvas.drawPath(p, Paint()..color = col);
+      canvas.drawPath(p, stroke);
+    }
+
+    // Head + Neck
+    canvas.drawOval(Rect.fromCenter(center: Offset(ox + w * 0.5, h * 0.085), width: w * 0.20, height: h * 0.115), Paint()..color = baseColor);
+    canvas.drawOval(Rect.fromCenter(center: Offset(ox + w * 0.5, h * 0.085), width: w * 0.20, height: h * 0.115), stroke);
+
+    // Torso upper (Chest on front, Upper Back/Lats on back)
+    final upper = Path()
+      ..moveTo(ox + w * 0.27, h * 0.18)
+      ..quadraticBezierTo(ox + w * 0.50, h * 0.15, ox + w * 0.73, h * 0.18)
+      ..lineTo(ox + w * 0.67, h * 0.34)
+      ..lineTo(ox + w * 0.33, h * 0.34)
+      ..close();
+    fillPath(upper, isBack ? _zoneColor(arms, const Color(0xFF4A8FE7)) : _zoneColor(chest, const Color(0xFFE05A47)));
+
+    // Core / Lower back
+    final mid = Path()
+      ..moveTo(ox + w * 0.33, h * 0.35)
+      ..lineTo(ox + w * 0.67, h * 0.35)
+      ..lineTo(ox + w * 0.64, h * 0.52)
+      ..quadraticBezierTo(ox + w * 0.50, h * 0.55, ox + w * 0.36, h * 0.52)
+      ..close();
+    fillPath(mid, _zoneColor(core, const Color(0xFF3DA35D)));
+
+    // Left & Right Arms (tapered deltoid -> forearm)
+    final armColor = _zoneColor(arms, const Color(0xFF4A8FE7));
+    final lArm = Path()
+      ..moveTo(ox + w * 0.25, h * 0.185)
+      ..lineTo(ox + w * 0.16, h * 0.22)
+      ..lineTo(ox + w * 0.10, h * 0.49)
+      ..lineTo(ox + w * 0.18, h * 0.50)
+      ..lineTo(ox + w * 0.24, h * 0.31)
+      ..close();
+    fillPath(lArm, armColor);
+
+    final rArm = Path()
+      ..moveTo(ox + w * 0.75, h * 0.185)
+      ..lineTo(ox + w * 0.84, h * 0.22)
+      ..lineTo(ox + w * 0.90, h * 0.49)
+      ..lineTo(ox + w * 0.82, h * 0.50)
+      ..lineTo(ox + w * 0.76, h * 0.31)
+      ..close();
+    fillPath(rArm, armColor);
+
+    // Left & Right Legs (tapered quad/hamstring -> calf)
+    final legColor = _zoneColor(legs, const Color(0xFFD99B26));
+    final lLeg = Path()
+      ..moveTo(ox + w * 0.35, h * 0.54)
+      ..lineTo(ox + w * 0.48, h * 0.55)
+      ..lineTo(ox + w * 0.45, h * 0.90)
+      ..lineTo(ox + w * 0.35, h * 0.90)
+      ..lineTo(ox + w * 0.31, h * 0.69)
+      ..close();
+    fillPath(lLeg, legColor);
+
+    final rLeg = Path()
+      ..moveTo(ox + w * 0.65, h * 0.54)
+      ..lineTo(ox + w * 0.52, h * 0.55)
+      ..lineTo(ox + w * 0.55, h * 0.90)
+      ..lineTo(ox + w * 0.65, h * 0.90)
+      ..lineTo(ox + w * 0.69, h * 0.69)
+      ..close();
+    fillPath(rLeg, legColor);
+
+    final tp = TextPainter(
+      text: TextSpan(text: isBack ? 'Спина' : 'Перед', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: labelColor)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(ox + w * 0.5 - tp.width / 2, h * 0.925));
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final stroke = Paint()
-      ..color = outlineColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-
-    void drawZone(RRect rrect, Color fill) {
-      canvas.drawRRect(rrect, Paint()..color = fill);
-      canvas.drawRRect(rrect, stroke);
-    }
-
-    // Head
-    final head = Rect.fromCenter(center: Offset(w * 0.5, h * 0.095), width: w * 0.25, height: h * 0.13);
-    canvas.drawOval(head, Paint()..color = baseColor);
-    canvas.drawOval(head, stroke);
-
-    // Neck
-    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.44, h * 0.16, w * 0.12, h * 0.045), const Radius.circular(3)), baseColor);
-
-    // Chest / Shoulders
-    drawZone(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.25, h * 0.205, w * 0.50, h * 0.15), const Radius.circular(11)),
-      _zoneColor(chest, const Color(0xFFE05A47)),
-    );
-
-    // Core / Abs
-    drawZone(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.30, h * 0.37, w * 0.40, h * 0.175), const Radius.circular(9)),
-      _zoneColor(core, const Color(0xFF3DA35D)),
-    );
-
-    // Arms (left & right)
-    final armFill = _zoneColor(arms, const Color(0xFF4A8FE7));
-    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.07, h * 0.215, w * 0.15, h * 0.32), const Radius.circular(9)), armFill);
-    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.78, h * 0.215, w * 0.15, h * 0.32), const Radius.circular(9)), armFill);
-
-    // Legs (left & right)
-    final legFill = _zoneColor(legs, const Color(0xFFD99B26));
-    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.27, h * 0.565, w * 0.20, h * 0.39), const Radius.circular(10)), legFill);
-    drawZone(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.53, h * 0.565, w * 0.20, h * 0.39), const Radius.circular(10)), legFill);
+    final singleW = size.width * 0.46;
+    _paintSilhouette(canvas, 0, singleW, size.height, false);
+    _paintSilhouette(canvas, size.width * 0.54, singleW, size.height, true);
   }
 
   @override
-  bool shouldRepaint(covariant _BodyPainter oldDelegate) =>
+  bool shouldRepaint(covariant _DualBodyPainter oldDelegate) =>
       oldDelegate.pulse != pulse ||
       oldDelegate.chest != chest ||
       oldDelegate.core != core ||

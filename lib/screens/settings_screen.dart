@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/ai_coach_service.dart';
 import '../services/health_calculator.dart';
 import '../services/notification_service.dart';
 import '../services/nutrition_service.dart';
@@ -48,12 +49,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   NotificationConfig _notifCfg = const NotificationConfig();
   UserProfileSettings _profile = const UserProfileSettings();
   bool _onlineFoods = false;
+  bool _cloudAiEnabled = false;
   bool _hasPin = false;
   bool _windowsToastOk = true;
   String? _testStatus;
 
   final _fatSecretIdCtrl = TextEditingController();
   final _fatSecretSecretCtrl = TextEditingController();
+  final _geminiKeyCtrl = TextEditingController();
   final _waterCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _stepsCtrl = TextEditingController();
@@ -69,6 +72,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _fatSecretIdCtrl.dispose();
     _fatSecretSecretCtrl.dispose();
+    _geminiKeyCtrl.dispose();
     _waterCtrl.dispose();
     _nameCtrl.dispose();
     _stepsCtrl.dispose();
@@ -79,10 +83,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final cfg = await NotificationService.instance.getConfig();
     final prof = await UserProfileSettings.load();
     final off = await NutritionService.instance.isOnlineLookupEnabled();
+    final aiOn = await AiCoachService.instance.isCloudAiEnabled();
     final hasPin = await PinService.hasPin();
     final winToast = await NotificationService.instance.isWindowsToastGloballyEnabled();
     final fsId = await SecureKeysService.instance.read(SecureKeysService.keyFatSecretId);
     final fsSec = await SecureKeysService.instance.read(SecureKeysService.keyFatSecretSecret);
+    final gemKey = await SecureKeysService.instance.read(AiCoachService.keyGeminiApi);
     if (!mounted) return;
     setState(() {
       _notifCfg = cfg;
@@ -91,10 +97,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _stepsCtrl.text = prof.stepsGoal.toString();
       _nameCtrl.text = prof.displayName;
       _onlineFoods = off;
+      _cloudAiEnabled = aiOn;
       _hasPin = hasPin;
       _windowsToastOk = winToast;
       _fatSecretIdCtrl.text = fsId ?? '';
       _fatSecretSecretCtrl.text = fsSec ?? '';
+      _geminiKeyCtrl.text = gemKey ?? '';
       _loading = false;
     });
   }
@@ -384,6 +392,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           setState(() => _onlineFoods = v);
                         },
                       ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('Облачный ИИ-коуч (Gemini API, свой ключ)', style: TextStyle(color: c.ink, fontWeight: FontWeight.w600)),
+                        subtitle: Text('По умолчанию работает офлайн-анализ. Включите, если хотите чат с Gemini по своему ключу.', style: TextStyle(color: c.muted, fontSize: 12)),
+                        value: _cloudAiEnabled,
+                        onChanged: (v) async {
+                          await AiCoachService.instance.setCloudAiEnabled(v);
+                          setState(() => _cloudAiEnabled = v);
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(controller: _geminiKeyCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Gemini API Key (хранится в Keychain ОС)', isDense: true)),
                       const Divider(height: 22),
                       Text('Опциональные ключи FatSecret (хранятся только в системном хранилище ОС):', style: TextStyle(fontSize: 12.2, color: c.muted)),
                       const SizedBox(height: 8),
@@ -395,6 +415,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: () async {
+                          await SecureKeysService.instance.write(AiCoachService.keyGeminiApi, _geminiKeyCtrl.text);
                           await SecureKeysService.instance.write(SecureKeysService.keyFatSecretId, _fatSecretIdCtrl.text);
                           await SecureKeysService.instance.write(SecureKeysService.keyFatSecretSecret, _fatSecretSecretCtrl.text);
                           if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ключи сохранены в защищённом хранилище ОС')));
