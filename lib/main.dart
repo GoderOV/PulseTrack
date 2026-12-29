@@ -51,6 +51,7 @@ class PulseTrackApp extends StatefulWidget {
 
 class _PulseTrackAppState extends State<PulseTrackApp> {
   static const _darkPrefKey = 'pulsetrack_is_dark';
+  static const _midnightMigratedKey = 'pulsetrack_midnight_v212_applied';
 
   bool _checkedPin = false;
   bool _unlocked = false;
@@ -64,7 +65,14 @@ class _PulseTrackAppState extends State<PulseTrackApp> {
 
   Future<void> _initApp() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedDark = prefs.getBool(_darkPrefKey) ?? true;
+    bool savedDark;
+    if (!(prefs.getBool(_midnightMigratedKey) ?? false)) {
+      savedDark = true;
+      await prefs.setBool(_darkPrefKey, true);
+      await prefs.setBool(_midnightMigratedKey, true);
+    } else {
+      savedDark = prefs.getBool(_darkPrefKey) ?? true;
+    }
     final has = await PinService.hasPin();
     if (!mounted) return;
     setState(() {
@@ -602,7 +610,7 @@ class _AppShellState extends State<AppShell> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('PulseTrack', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.ink, letterSpacing: -0.4, height: 1.05)),
-                          Text('v2.1 · Liquid OS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c.muted)),
+                          Text('v2.1.2 · Liquid OS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c.muted)),
                         ],
                       ),
                     ],

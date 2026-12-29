@@ -1,6 +1,6 @@
 [Setup]
 AppName=PulseTrack
-AppVersion=2.1.0
+AppVersion=2.1.2
 AppPublisher=PulseTrack Open Source
 DefaultDirName={autopf}\PulseTrack
 DefaultGroupName=PulseTrack
