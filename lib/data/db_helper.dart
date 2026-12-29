@@ -32,10 +32,11 @@ class DbHelper {
 
     return openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await _createV1Tables(db);
         await _createV2Tables(db);
+        await _createV3Tables(db);
         await _seedInitialData(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
@@ -46,6 +47,12 @@ class DbHelper {
           await _safeAddColumn(db, 'calendar_tasks', "event_type TEXT NOT NULL DEFAULT 'task'");
           await _safeAddColumn(db, 'calendar_tasks', 'color_value INTEGER NOT NULL DEFAULT 0xFFA8322B');
           await _seedV2DefaultsIfEmpty(db);
+        }
+        if (oldVersion < 3) {
+          await _createV3Tables(db);
+          await _safeAddColumn(db, 'calendar_tasks', 'priority INTEGER NOT NULL DEFAULT 2');
+          await _safeAddColumn(db, 'calendar_tasks', "recurrence TEXT NOT NULL DEFAULT 'none'");
+          await _safeAddColumn(db, 'calendar_tasks', "label TEXT NOT NULL DEFAULT ''");
         }
       },
     );
@@ -131,7 +138,10 @@ class DbHelper {
         start_time TEXT NOT NULL DEFAULT '',
         end_time TEXT NOT NULL DEFAULT '',
         event_type TEXT NOT NULL DEFAULT 'task',
-        color_value INTEGER NOT NULL DEFAULT 0xFFA8322B
+        color_value INTEGER NOT NULL DEFAULT 0xFFA8322B,
+        priority INTEGER NOT NULL DEFAULT 2,
+        recurrence TEXT NOT NULL DEFAULT 'none',
+        label TEXT NOT NULL DEFAULT ''
       )
     ''');
   }
@@ -193,6 +203,23 @@ class DbHelper {
         is_done INTEGER NOT NULL DEFAULT 0
       )
     ''');
+  }
+
+  Future<void> _createV3Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS steps_logs (
+        date TEXT PRIMARY KEY,
+        steps INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS habit_categories (
+        name TEXT PRIMARY KEY
+      )
+    ''');
+    for (final cat in ['Здоровье', 'Питание', 'Вода', 'Спорт', 'Режим', 'Рост']) {
+      await db.insert('habit_categories', {'name': cat}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
   }
 
   Future<void> _seedInitialData(Database db) async {
@@ -609,12 +636,48 @@ class DbHelper {
     await db.delete('focus_goals', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ==================== HABIT CATEGORIES & STEPS ====================
+  Future<List<String>> getHabitCategories() async {
+    final db = await database;
+    final rows = await db.query('habit_categories', orderBy: 'name ASC');
+    if (rows.isEmpty) {
+      return ['Здоровье', 'Питание', 'Вода', 'Спорт', 'Режим', 'Рост'];
+    }
+    return rows.map((r) => r['name'] as String).toList();
+  }
+
+  Future<void> addHabitCategory(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final db = await database;
+    await db.insert('habit_categories', {'name': trimmed}, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  Future<void> deleteHabitCategory(String name) async {
+    final db = await database;
+    await db.delete('habit_categories', where: 'name = ?', whereArgs: [name]);
+  }
+
+  Future<int> getStepsForDate(String date) async {
+    final db = await database;
+    final rows = await db.query('steps_logs', where: 'date = ?', whereArgs: [date]);
+    if (rows.isEmpty) return 0;
+    return (rows.first['steps'] as num).toInt();
+  }
+
+  Future<void> setStepsForDate(String date, int steps) async {
+    final db = await database;
+    await db.insert('steps_logs', {'date': date, 'steps': steps.clamp(0, 100000)}, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   // ==================== BACKUP / RESTORE / CLEAR ====================
   static const _allTables = [
     'habits',
     'habit_logs',
+    'habit_categories',
     'sleep_logs',
     'water_logs',
+    'steps_logs',
     'nutrition_logs',
     'workouts',
     'body_metrics',
@@ -628,7 +691,7 @@ class DbHelper {
 
   Future<String> exportAllToJson() async {
     final db = await database;
-    final dump = <String, dynamic>{'version': 2, 'exported_at': DateTime.now().toIso8601String()};
+    final dump = <String, dynamic>{'version': 3, 'exported_at': DateTime.now().toIso8601String()};
     for (final t in _allTables) {
       dump[t] = await db.query(t);
     }

@@ -236,6 +236,9 @@ class CalendarTask {
   final String endTime; // '' or 'HH:mm'
   final String eventType; // 'task' | 'event' | 'workout' | 'deadline'
   final int colorValue;
+  final int priority; // 1=low, 2=medium, 3=high, 4=urgent (Todoist-style)
+  final String recurrence; // 'none' | 'daily' | 'weekly' | 'monthly'
+  final String label;
 
   CalendarTask({
     this.id,
@@ -247,9 +250,25 @@ class CalendarTask {
     this.endTime = '',
     this.eventType = 'task',
     this.colorValue = 0xFFA8322B,
+    this.priority = 2,
+    this.recurrence = 'none',
+    this.label = '',
   });
 
   bool get isTimed => startTime.isNotEmpty;
+
+  String get priorityLabel {
+    switch (priority) {
+      case 4:
+        return 'Срочный';
+      case 3:
+        return 'Высокий';
+      case 1:
+        return 'Низкий';
+      default:
+        return 'Средний';
+    }
+  }
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
@@ -261,6 +280,9 @@ class CalendarTask {
         'end_time': endTime,
         'event_type': eventType,
         'color_value': colorValue,
+        'priority': priority,
+        'recurrence': recurrence,
+        'label': label,
       };
 
   factory CalendarTask.fromMap(Map<String, dynamic> map) => CalendarTask(
@@ -273,6 +295,9 @@ class CalendarTask {
         endTime: (map['end_time'] as String?) ?? '',
         eventType: (map['event_type'] as String?) ?? 'task',
         colorValue: (map['color_value'] as num?)?.toInt() ?? 0xFFA8322B,
+        priority: (map['priority'] as num?)?.toInt() ?? 2,
+        recurrence: (map['recurrence'] as String?) ?? 'none',
+        label: (map['label'] as String?) ?? '',
       );
 }
 

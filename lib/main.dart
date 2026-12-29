@@ -21,15 +21,15 @@ import 'services/health_calculator.dart';
 import 'services/notification_service.dart';
 import 'services/offline_integrations.dart';
 import 'theme/app_theme.dart';
+import 'widgets/glass_ui.dart';
 import 'widgets/pin_gate.dart';
-import 'widgets/talmo_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows || Platform.isLinux) {
     await windowManager.ensureInitialized();
     const opts = WindowOptions(
-      size: Size(1360, 860),
+      size: Size(1380, 880),
       minimumSize: Size(400, 620),
       center: true,
       title: 'PulseTrack',
@@ -49,27 +49,17 @@ class PulseTrackApp extends StatefulWidget {
   State<PulseTrackApp> createState() => _PulseTrackAppState();
 }
 
-class _PulseTrackAppState extends State<PulseTrackApp> with SingleTickerProviderStateMixin {
+class _PulseTrackAppState extends State<PulseTrackApp> {
   static const _darkPrefKey = 'pulsetrack_is_dark';
 
   bool _checkedPin = false;
   bool _unlocked = false;
   bool _isDark = false;
-  bool _animatingTheme = false;
-  Offset _revealCenter = const Offset(1000, 40);
-  late final AnimationController _themeAnim;
 
   @override
   void initState() {
     super.initState();
-    _themeAnim = AnimationController(vsync: this, duration: const Duration(milliseconds: 440));
     _initApp();
-  }
-
-  @override
-  void dispose() {
-    _themeAnim.dispose();
-    super.dispose();
   }
 
   Future<void> _initApp() async {
@@ -84,22 +74,11 @@ class _PulseTrackAppState extends State<PulseTrackApp> with SingleTickerProvider
     });
   }
 
-  Future<void> _toggleTheme([Offset? origin]) async {
-    if (_animatingTheme) return;
+  Future<void> _toggleTheme() async {
     final next = !_isDark;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_darkPrefKey, next);
-
-    if (origin != null) {
-      _revealCenter = origin;
-    }
-    setState(() {
-      _animatingTheme = true;
-      _isDark = next;
-    });
-    await _themeAnim.forward(from: 0);
-    if (!mounted) return;
-    setState(() => _animatingTheme = false);
+    setState(() => _isDark = next);
   }
 
   @override
@@ -108,32 +87,28 @@ class _PulseTrackAppState extends State<PulseTrackApp> with SingleTickerProvider
     return MaterialApp(
       title: 'PulseTrack',
       debugShowCheckedModeBanner: false,
-      theme: themeData,
-      home: !_checkedPin
-          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : (_unlocked
-              ? AnimatedBuilder(
-                  animation: _themeAnim,
-                  builder: (_, child) {
-                    if (!_animatingTheme) return child!;
-                    return ClipPath(
-                      clipper: CircularRevealClipper(
-                        fraction: Curves.easeOutCubic.transform(_themeAnim.value),
-                        center: _revealCenter,
-                      ),
-                      child: child,
-                    );
-                  },
-                  child: AppShell(isDark: _isDark, onToggleTheme: _toggleTheme),
-                )
-              : PinLockScreen(onUnlocked: () => setState(() => _unlocked = true))),
+      theme: AppTheme.buildTheme(isDark: false),
+      darkTheme: AppTheme.buildTheme(isDark: true),
+      themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
+      themeAnimationDuration: const Duration(milliseconds: 380),
+      themeAnimationCurve: Curves.easeInOutCubic,
+      home: AnimatedTheme(
+        data: themeData,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeInOutCubic,
+        child: !_checkedPin
+            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : (_unlocked
+                ? AppShell(isDark: _isDark, onToggleTheme: _toggleTheme)
+                : PinLockScreen(onUnlocked: () => setState(() => _unlocked = true))),
+      ),
     );
   }
 }
 
 class AppShell extends StatefulWidget {
   final bool isDark;
-  final void Function([Offset? origin]) onToggleTheme;
+  final VoidCallback onToggleTheme;
 
   const AppShell({super.key, required this.isDark, required this.onToggleTheme});
 
@@ -144,13 +119,15 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   static const _layoutPrefKey = 'pulsetrack_vertical_layout';
   static const _scalePrefKey = 'pulsetrack_ui_scale';
-  static const _onboardingKey = 'pulsetrack_onboarding_done';
+  static const _onboardingKey = 'pulsetrack_onboarding_v21_done';
   static const _monthsRu = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
 
   int _tabIndex = 0; // 0..7 normal tabs, 8 = Settings
   int _selectedYear = DateTime.now().year;
   int _selectedMonth = DateTime.now().month;
   bool _isVerticalDesktop = false;
+  bool _useSidebarNav = false;
+  bool _sidebarCollapsed = false;
   double _uiScale = 1.0;
   double _pinchBaseScale = 1.0;
   int _refreshCounter = 0;
@@ -210,114 +187,138 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
+    final prof = await UserProfileSettings.load();
     if (!mounted) return;
     setState(() {
       _isVerticalDesktop = prefs.getBool(_layoutPrefKey) ?? false;
       _uiScale = (prefs.getDouble(_scalePrefKey) ?? 1.0).clamp(0.75, 1.45);
+      _useSidebarNav = prof.useSidebarNav;
     });
   }
 
   Future<void> _maybeShowOnboarding() async {
     final p = await SharedPreferences.getInstance();
     if (p.getBool(_onboardingKey) ?? false) return;
+    // Skip re-prompting users who already finished v2.0 onboarding & have data
+    if (p.getBool('pulsetrack_onboarding_done') ?? false) {
+      await p.setBool(_onboardingKey, true);
+      return;
+    }
     if (!mounted) return;
 
     final c = PlannerColors.of(context);
-    final selectedHabits = <String>{'Выпить дневную норму воды', 'Физическая активность', 'Лечь спать вовремя'};
+    final nameCtrl = TextEditingController();
+    final waterCtrl = TextEditingController(text: '2500');
+    FitnessGoalMode goal = FitnessGoalMode.none;
+    final selectedHabits = <String>{'Выпить норму воды', 'Физическая активность', 'Лечь спать вовремя'};
     const choices = [
-      'Выпить дневную норму воды',
+      'Выпить норму воды',
       'Физическая активность',
       'Лечь спать вовремя',
       '10 000 шагов',
       'Осознанное питание',
       'Чтение 30 минут',
     ];
-    FitnessGoalMode goal = FitnessGoalMode.maintain;
-    final waterCtrl = TextEditingController(text: '2500');
 
     final apply = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          backgroundColor: c.surface,
-          title: Text('Добро пожаловать в PulseTrack', style: TextStyle(color: c.ink, fontSize: 19, fontWeight: FontWeight.w700)),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Настройте базовые цели под себя. Всё можно изменить позже в Настройках.', style: TextStyle(fontSize: 13, color: c.muted)),
-                  const SizedBox(height: 14),
-                  Text('Ваша цель по форме:', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.ink)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: FitnessGoalMode.values.map((m) => ChoiceChip(
-                          label: Text(m.label, style: const TextStyle(fontSize: 12)),
-                          selected: goal == m,
-                          onSelected: (_) => setS(() => goal = m),
-                        )).toList(),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: waterCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Цель воды в день (мл)', isDense: true),
-                  ),
-                  const SizedBox(height: 12),
-                  Text('Стартовые привычки (можно выбрать любые):', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.ink)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: choices.map((ch) {
-                      final sel = selectedHabits.contains(ch);
-                      return FilterChip(
-                        label: Text(ch, style: const TextStyle(fontSize: 11.8)),
-                        selected: sel,
-                        onSelected: (v) => setS(() {
-                          if (v) {
-                            selectedHabits.add(ch);
-                          } else {
-                            selectedHabits.remove(ch);
-                          }
-                        }),
-                      );
-                    }).toList(),
-                  ),
-                ],
+        builder: (ctx, setS) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: GlassCard(
+              radius: 26,
+              padding: const EdgeInsets.all(24),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Добро пожаловать в PulseTrack', style: TextStyle(color: c.ink, fontSize: 20, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    Text('Всё хранится локально и настраивается под вас.', style: TextStyle(fontSize: 13, color: c.muted)),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(labelText: 'Как к вам обращаться? (необязательно)', isDense: true),
+                    ),
+                    const SizedBox(height: 14),
+                    Text('Цель по форме (можно оставить «Без цели»):', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.ink)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: FitnessGoalMode.values.map((m) => ChoiceChip(
+                            label: Text(m.label, style: const TextStyle(fontSize: 12)),
+                            selected: goal == m,
+                            onSelected: (_) => setS(() => goal = m),
+                          )).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: waterCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Цель воды в день (мл)', isDense: true),
+                    ),
+                    const SizedBox(height: 14),
+                    Text('Стартовые привычки:', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.ink)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: choices.map((ch) {
+                        final sel = selectedHabits.contains(ch);
+                        return FilterChip(
+                          label: Text(ch, style: const TextStyle(fontSize: 11.8)),
+                          selected: sel,
+                          onSelected: (v) => setS(() {
+                            if (v) {
+                              selectedHabits.add(ch);
+                            } else {
+                              selectedHabits.remove(ch);
+                            }
+                          }),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Пропустить')),
+                        const SizedBox(width: 8),
+                        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Начать')),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Оставить по умолчанию')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Сохранить и начать')),
-          ],
         ),
       ),
     );
 
     await p.setBool(_onboardingKey, true);
+    await p.setBool('pulsetrack_onboarding_done', true);
+
     if (apply == true) {
       final w = (int.tryParse(waterCtrl.text.trim()) ?? 2500).clamp(500, 8000);
       final curProf = await UserProfileSettings.load();
-      await UserProfileSettings(
-        sex: curProf.sex,
-        age: curProf.age,
-        activity: curProf.activity,
-        goal: goal,
-        waterGoalMl: w,
-        sleepGoalHours: curProf.sleepGoalHours,
-      ).save();
+      await curProf.copyWith(displayName: nameCtrl.text.trim(), goal: goal, waterGoalMl: w).save();
 
+      // Deduplicate against existing starter habits before adding
       final existingHabits = await DbHelper.instance.getHabits();
-      final existingNames = existingHabits.map((e) => e.name.toLowerCase()).toSet();
+      bool hasSimilar(String name) {
+        final key = name.toLowerCase().split(' ').first;
+        return existingHabits.any((e) => e.name.toLowerCase().contains(key));
+      }
+
       for (final hName in selectedHabits) {
-        if (!existingNames.contains(hName.toLowerCase())) {
+        if (!hasSimilar(hName)) {
           await DbHelper.instance.addHabit(Habit(name: hName, category: 'Здоровье'));
         }
       }
@@ -325,7 +326,6 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  /// ACTUALLY resizes the native Windows/Linux window when toggling Vertical / Horizontal mode!
   Future<void> _toggleDesktopLayout() async {
     final next = !_isVerticalDesktop;
     final prefs = await SharedPreferences.getInstance();
@@ -336,7 +336,7 @@ class _AppShellState extends State<AppShell> {
       try {
         final isMax = await windowManager.isMaximized();
         if (isMax) await windowManager.unmaximize();
-        await windowManager.setSize(next ? const Size(460, 860) : const Size(1360, 860));
+        await windowManager.setSize(next ? const Size(460, 860) : const Size(1380, 880));
         await windowManager.center();
       } catch (_) {}
     }
@@ -454,20 +454,21 @@ class _AppShellState extends State<AppShell> {
               },
             ),
             OutlinedButton.icon(
-              icon: const Icon(Icons.bedtime_outlined, size: 18),
-              label: const Text('Сон 8+ ч'),
+              icon: const Icon(Icons.directions_walk, size: 18),
+              label: const Text('+1 000 шагов'),
               onPressed: () async {
-                await DbHelper.instance.setSleepDay(todayKey, SleepLevel.green);
+                final cur = await DbHelper.instance.getStepsForDate(todayKey);
+                await DbHelper.instance.setStepsForDate(todayKey, cur + 1000);
                 if (ctx.mounted) Navigator.pop(ctx);
                 setState(() => _refreshCounter++);
               },
             ),
             OutlinedButton.icon(
-              icon: const Icon(Icons.restaurant_outlined, size: 18),
-              label: const Text('Записать еду'),
+              icon: const Icon(Icons.event_outlined, size: 18),
+              label: const Text('Событие'),
               onPressed: () {
                 Navigator.pop(ctx);
-                setState(() => _tabIndex = 5);
+                setState(() => _tabIndex = 1);
               },
             ),
             OutlinedButton.icon(
@@ -479,11 +480,11 @@ class _AppShellState extends State<AppShell> {
               },
             ),
             OutlinedButton.icon(
-              icon: const Icon(Icons.event_outlined, size: 18),
-              label: const Text('Новое событие'),
+              icon: const Icon(Icons.restaurant_outlined, size: 18),
+              label: const Text('Питание'),
               onPressed: () {
                 Navigator.pop(ctx);
-                setState(() => _tabIndex = 1);
+                setState(() => _tabIndex = 5);
               },
             ),
           ],
@@ -501,7 +502,12 @@ class _AppShellState extends State<AppShell> {
         child: Container(
           width: 40,
           height: 40,
-          decoration: BoxDecoration(color: c.raised, shape: BoxShape.circle, border: Border.all(color: c.border), boxShadow: c.shadow),
+          decoration: BoxDecoration(
+            color: c.isDark ? const Color(0xB820222A) : const Color(0xD8FFFFFF),
+            shape: BoxShape.circle,
+            border: Border.all(color: c.isDark ? const Color(0x30FFFFFF) : const Color(0xAAFFFFFF)),
+            boxShadow: c.shadow,
+          ),
           child: Icon(icon, size: 18, color: c.ink),
         ),
       ),
@@ -549,7 +555,7 @@ class _AppShellState extends State<AppShell> {
       SettingsScreen(
         key: ValueKey('set_$_refreshCounter'),
         isDark: widget.isDark,
-        onToggleTheme: () => widget.onToggleTheme(Offset(width - 140, 32)),
+        onToggleTheme: widget.onToggleTheme,
         isVerticalDesktop: _isVerticalDesktop,
         onToggleDesktopLayout: _toggleDesktopLayout,
         uiScale: _uiScale,
@@ -560,12 +566,16 @@ class _AppShellState extends State<AppShell> {
         onExportBackup: _exportBackup,
         onImportBackup: _importBackup,
         onDeleteAllData: _confirmDeleteAllData,
-        onProfileUpdated: () => setState(() => _refreshCounter++),
+        onProfileUpdated: () {
+          _loadPrefs();
+          setState(() => _refreshCounter++);
+        },
       ),
     ];
 
-    final topBar = Container(
-      color: c.bg,
+    final showSidebar = !isMobile && _useSidebarNav;
+
+    final topBar = Padding(
       padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 24, vertical: 12),
       child: Center(
         child: ConstrainedBox(
@@ -592,7 +602,7 @@ class _AppShellState extends State<AppShell> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('PulseTrack', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.ink, letterSpacing: -0.4, height: 1.05)),
-                          Text('v2.0 · Local OS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c.muted)),
+                          Text('v2.1 · Liquid OS', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c.muted)),
                         ],
                       ),
                     ],
@@ -601,41 +611,12 @@ class _AppShellState extends State<AppShell> {
               ),
               const Spacer(),
 
-              if (!isMobile)
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(99), border: Border.all(color: c.border), boxShadow: c.shadow),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(navItems.length, (i) {
-                      final active = _tabIndex == i;
-                      final item = navItems[i];
-                      return Tooltip(
-                        message: item.label,
-                        child: InkWell(
-                          onTap: () => setState(() => _tabIndex = i),
-                          borderRadius: BorderRadius.circular(99),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutCubic,
-                            height: 38,
-                            padding: EdgeInsets.symmetric(horizontal: compactNav ? 10 : (active ? 14 : 11)),
-                            decoration: BoxDecoration(color: active ? c.pillBg : Colors.transparent, borderRadius: BorderRadius.circular(99)),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(item.icon, size: 16.5, color: active ? c.pillFg : c.ink),
-                                if (!compactNav) ...[
-                                  const SizedBox(width: 6),
-                                  Text(item.label, style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w600, color: active ? c.pillFg : c.ink)),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
+              if (!isMobile && !showSidebar)
+                SlidingGlassNavBar(
+                  items: navItems,
+                  activeIndex: _tabIndex == 8 ? 0 : _tabIndex,
+                  compact: compactNav,
+                  onTap: (i) => setState(() => _tabIndex = i),
                 ),
 
               const Spacer(),
@@ -646,7 +627,11 @@ class _AppShellState extends State<AppShell> {
                   if (!isMobile) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                      decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(99), border: Border.all(color: c.border), boxShadow: c.shadow),
+                      decoration: BoxDecoration(
+                        color: c.isDark ? const Color(0xB820222A) : const Color(0xD8FFFFFF),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: c.borderStrong),
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -687,7 +672,7 @@ class _AppShellState extends State<AppShell> {
                     c,
                     widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
                     widget.isDark ? 'Светлая тема' : 'Тёмная тема',
-                    () => widget.onToggleTheme(Offset(width - 135, 32)),
+                    widget.onToggleTheme,
                   ),
                   const SizedBox(width: 7),
                   if (Platform.isWindows || Platform.isLinux) ...[
@@ -705,7 +690,12 @@ class _AppShellState extends State<AppShell> {
                     child: Container(
                       width: 40,
                       height: 40,
-                      decoration: BoxDecoration(color: c.raised, shape: BoxShape.circle, border: Border.all(color: c.border), boxShadow: c.shadow),
+                      decoration: BoxDecoration(
+                        color: c.isDark ? const Color(0xB820222A) : const Color(0xD8FFFFFF),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.borderStrong),
+                        boxShadow: c.shadow,
+                      ),
                       child: Icon(Icons.more_horiz, size: 18, color: c.ink),
                     ),
                     onSelected: (v) {
@@ -751,8 +741,82 @@ class _AppShellState extends State<AppShell> {
     final mainContent = AnimatedSwitcher(
       duration: const Duration(milliseconds: 240),
       switchInCurve: Curves.easeOutCubic,
-      transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: SlideTransition(position: Tween(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim), child: child),
+      ),
       child: KeyedSubtree(key: ValueKey('tab_$_tabIndex'), child: screens[_tabIndex]),
+    );
+
+    final sidebar = AnimatedContainer(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      width: _sidebarCollapsed ? 68 : 206,
+      margin: const EdgeInsets.fromLTRB(16, 4, 0, 16),
+      child: GlassCard(
+        radius: 22,
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            Align(
+              alignment: _sidebarCollapsed ? Alignment.center : Alignment.centerRight,
+              child: IconButton(
+                icon: Icon(_sidebarCollapsed ? Icons.chevron_right : Icons.chevron_left, color: c.muted, size: 20),
+                onPressed: () => setState(() => _sidebarCollapsed = !_sidebarCollapsed),
+              ),
+            ),
+            const SizedBox(height: 4),
+            ...List.generate(navItems.length, (i) {
+              final active = _tabIndex == i;
+              final item = navItems[i];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: InkWell(
+                  onTap: () => setState(() => _tabIndex = i),
+                  borderRadius: BorderRadius.circular(14),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    padding: EdgeInsets.symmetric(horizontal: _sidebarCollapsed ? 0 : 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: active ? c.pillBg : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: _sidebarCollapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+                      children: [
+                        Icon(item.icon, size: 18, color: active ? c.pillFg : c.ink),
+                        if (!_sidebarCollapsed) ...[
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(item.label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: active ? c.pillFg : c.ink))),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+            const Spacer(),
+            InkWell(
+              onTap: () => setState(() => _tabIndex = 8),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: _sidebarCollapsed ? 0 : 12, vertical: 10),
+                decoration: BoxDecoration(color: _tabIndex == 8 ? c.pillBg : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+                child: Row(
+                  mainAxisAlignment: _sidebarCollapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+                  children: [
+                    Icon(Icons.settings_outlined, size: 18, color: _tabIndex == 8 ? c.pillFg : c.muted),
+                    if (!_sidebarCollapsed) ...[
+                      const SizedBox(width: 10),
+                      Expanded(child: Text('Настройки', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _tabIndex == 8 ? c.pillFg : c.muted))),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
 
     return Listener(
@@ -769,60 +833,72 @@ class _AppShellState extends State<AppShell> {
       child: MediaQuery(
         data: mq.copyWith(textScaler: TextScaler.linear(_uiScale)),
         child: Scaffold(
-          backgroundColor: c.bg,
-          body: SafeArea(
-            child: Stack(
-              children: [
-                Column(children: [topBar, Expanded(child: mainContent)]),
-                // In-app floating notification banner (guaranteed visible even if OS DND is on!)
-                if (_activeBanner != null)
-                  Positioned(
-                    top: 68,
-                    right: 20,
-                    left: isMobile ? 20 : null,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Container(
-                        constraints: const BoxConstraints(maxWidth: 380),
-                        padding: const EdgeInsets.all(14),
-                        decoration: c.card(inverted: true, radius: 18),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.notifications_active, color: Color(0xFF6AD092), size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(_activeBanner!.title, style: TextStyle(color: c.inkCardText, fontWeight: FontWeight.w700, fontSize: 13)),
-                                  const SizedBox(height: 3),
-                                  Text(_activeBanner!.body, style: TextStyle(color: c.inkCardMuted, fontSize: 12.2)),
-                                ],
-                              ),
+          backgroundColor: Colors.transparent,
+          body: LiquidGlassBackdrop(
+            child: SafeArea(
+              child: Stack(
+                children: [
+                  Column(
+                    children: [
+                      topBar,
+                      Expanded(
+                        child: showSidebar
+                            ? Row(children: [sidebar, Expanded(child: mainContent)])
+                            : mainContent,
+                      ),
+                    ],
+                  ),
+                  if (_activeBanner != null)
+                    Positioned(
+                      top: 68,
+                      right: 20,
+                      left: isMobile ? 20 : null,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 380),
+                          child: GlassCard(
+                            inverted: true,
+                            radius: 18,
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(Icons.notifications_active, color: Color(0xFF6AD092), size: 20),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(_activeBanner!.title, style: TextStyle(color: c.inkCardText, fontWeight: FontWeight.w700, fontSize: 13)),
+                                      const SizedBox(height: 3),
+                                      Text(_activeBanner!.body, style: TextStyle(color: c.inkCardMuted, fontSize: 12.2)),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: Icon(Icons.close, size: 16, color: c.inkCardMuted),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  onPressed: () => setState(() => _activeBanner = null),
+                                ),
+                              ],
                             ),
-                            IconButton(
-                              icon: Icon(Icons.close, size: 16, color: c.inkCardMuted),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: () => setState(() => _activeBanner = null),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           bottomNavigationBar: isMobile
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                  child: Container(
-                    height: 58,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(22), border: Border.all(color: c.border), boxShadow: c.shadow),
+                  child: GlassCard(
+                    radius: 22,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(

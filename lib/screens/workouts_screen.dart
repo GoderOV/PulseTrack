@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/db_helper.dart';
@@ -24,10 +25,18 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   final _repsCtrl = TextEditingController(text: '12');
   final _weightCtrl = TextEditingController(text: '0');
 
-  String _mode = 'log'; // 'log' | 'programs' | 'exercises'
+  String _mode = 'log'; // 'log' | 'session' | 'programs' | 'exercises'
   DateTime _selectedDate = DateTime.now();
   String _selectedExercise = '';
   String _chartFilter = 'ALL';
+
+  // Active Shagulin-style workout session timer & rest timer
+  Timer? _sessionTimer;
+  Timer? _restTimer;
+  int _sessionSeconds = 0;
+  int _restSecondsLeft = 0;
+  bool _sessionRunning = false;
+  List<({String name, int sets, String repsRange, String rest, double weight, int reps, bool done})> _activePlanRows = [];
 
   List<WorkoutEntry> _workouts = [];
   List<CustomExercise> _exercises = [];
@@ -51,10 +60,70 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
 
   @override
   void dispose() {
+    _sessionTimer?.cancel();
+    _restTimer?.cancel();
     _setsCtrl.dispose();
     _repsCtrl.dispose();
     _weightCtrl.dispose();
     super.dispose();
+  }
+
+  void _toggleSessionTimer() {
+    if (_sessionRunning) {
+      _sessionTimer?.cancel();
+      setState(() => _sessionRunning = false);
+    } else {
+      setState(() => _sessionRunning = true);
+      _sessionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _sessionSeconds++);
+      });
+    }
+  }
+
+  void _startRestTimer(int seconds) {
+    _restTimer?.cancel();
+    setState(() => _restSecondsLeft = seconds);
+    _restTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_restSecondsLeft <= 1) {
+        t.cancel();
+        setState(() => _restSecondsLeft = 0);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Отдых завершён — можно делать следующий подход!')));
+      } else {
+        setState(() => _restSecondsLeft--);
+      }
+    });
+  }
+
+  void _startProgramDay(ProgramDay day) {
+    final rows = day.exercises.map((ex) {
+      final last = _lastForExercise(ex.name);
+      final parsedRep = int.tryParse(RegExp(r'\d+').firstMatch(ex.repsRange)?.group(0) ?? '10') ?? 10;
+      return (
+        name: ex.name,
+        sets: ex.sets,
+        repsRange: ex.repsRange,
+        rest: ex.rest,
+        weight: last?.weightKg ?? 0.0,
+        reps: last?.reps ?? parsedRep,
+        done: false,
+      );
+    }).toList();
+    setState(() {
+      _activePlanRows = rows;
+      _sessionSeconds = 0;
+      _mode = 'session';
+    });
+    if (!_sessionRunning) _toggleSessionTimer();
+  }
+
+  String _fmtDuration(int sec) {
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   String _keyOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -273,8 +342,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                   trailing: SegmentedButton<String>(
                     segments: const [
                       ButtonSegment(value: 'log', label: Text('Журнал')),
+                      ButtonSegment(value: 'session', label: Text('Тренировка')),
                       ButtonSegment(value: 'programs', label: Text('Программы')),
-                      ButtonSegment(value: 'exercises', label: Text('База упражн.')),
+                      ButtonSegment(value: 'exercises', label: Text('База')),
                     ],
                     selected: {_mode},
                     onSelectionChanged: (s) => setState(() => _mode = s.first),
@@ -342,7 +412,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                   ),
                   const SizedBox(height: 16),
                   _buildRecentLogCard(c),
-                ] else if (_mode == 'programs')
+                ] else if (_mode == 'session')
+                  _buildActiveSessionView(c)
+                else if (_mode == 'programs')
                   _buildProgramsView(c)
                 else
                   _buildExercisesDbView(c),
@@ -495,6 +567,142 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
     );
   }
 
+  Widget _buildActiveSessionView(PlannerColors c) {
+    return Container(
+      decoration: c.card(radius: 24),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Активная тренировка (в стиле Shagulin)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c.ink)),
+                  Text('Секундомер: ${_fmtDuration(_sessionSeconds)}${_restSecondsLeft > 0 ? ' · Отдых: ${_fmtDuration(_restSecondsLeft)}' : ''}', style: TextStyle(fontSize: 13, color: _restSecondsLeft > 0 ? c.warn : c.good, fontWeight: FontWeight.w700)),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _toggleSessionTimer,
+                    icon: Icon(_sessionRunning ? Icons.pause : Icons.play_arrow, size: 17),
+                    label: Text(_sessionRunning ? 'Пауза' : 'Старт'),
+                  ),
+                  for (final sec in [60, 90, 120, 180])
+                    OutlinedButton(onPressed: () => _startRestTimer(sec), child: Text('Отдых $secс')),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (_activePlanRows.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(color: c.surfaceAlt, borderRadius: BorderRadius.circular(16)),
+              child: Column(
+                children: [
+                  Text('Выберите день в разделе «Программы» и нажмите «Начать тренировку», чтобы запустить чеклист с таймером отдыха.', textAlign: TextAlign.center, style: TextStyle(color: c.muted)),
+                  const SizedBox(height: 12),
+                  FilledButton(onPressed: () => setState(() => _mode = 'programs'), child: const Text('Открыть программы →')),
+                ],
+              ),
+            )
+          else ...[
+            ...List.generate(_activePlanRows.length, (i) {
+              final r = _activePlanRows[i];
+              final last = _lastForExercise(r.name);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: r.done ? c.goodSoft : c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: r.done ? c.good : c.border),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Checkbox(
+                          value: r.done,
+                          activeColor: c.good,
+                          onChanged: (v) async {
+                            final checked = v ?? false;
+                            setState(() {
+                              _activePlanRows[i] = (name: r.name, sets: r.sets, repsRange: r.repsRange, rest: r.rest, weight: r.weight, reps: r.reps, done: checked);
+                            });
+                            if (checked) {
+                              await _db.addWorkout(WorkoutEntry(date: _keyOf(DateTime.now()), exercise: r.name, sets: r.sets, reps: r.reps, weightKg: r.weight));
+                              _startRestTimer(90);
+                              await _load();
+                            }
+                          },
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${r.name} · ${r.sets}×${r.repsRange}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink, decoration: r.done ? TextDecoration.lineThrough : null)),
+                            Text(
+                              last != null ? 'Прошлый раз: ${last.sets}×${last.reps}${last.weightKg > 0 ? ' @ ${last.weightKg} кг' : ''}' : 'Первая запись упражнения',
+                              style: TextStyle(fontSize: 11.5, color: c.muted),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 82,
+                          child: TextFormField(
+                            initialValue: r.weight.toString(),
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(labelText: 'Вес', isDense: true),
+                            onChanged: (val) {
+                              final w = double.tryParse(val.replaceAll(',', '.')) ?? 0.0;
+                              _activePlanRows[i] = (name: r.name, sets: r.sets, repsRange: r.repsRange, rest: r.rest, weight: w, reps: r.reps, done: r.done);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 72,
+                          child: TextFormField(
+                            initialValue: r.reps.toString(),
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Повт.', isDense: true),
+                            onChanged: (val) {
+                              final rep = int.tryParse(val) ?? r.reps;
+                              _activePlanRows[i] = (name: r.name, sets: r.sets, repsRange: r.repsRange, rest: r.rest, weight: r.weight, reps: rep, done: r.done);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildProgramsView(PlannerColors c) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -546,7 +754,16 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(d.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.ink)),
+                          Row(
+                            children: [
+                              Expanded(child: Text(d.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.ink))),
+                              FilledButton.icon(
+                                onPressed: () => _startProgramDay(d),
+                                icon: const Icon(Icons.play_arrow, size: 15),
+                                label: const Text('Начать тренировку'),
+                              ),
+                            ],
+                          ),
                           const SizedBox(height: 8),
                           ...d.exercises.map((ex) => Padding(
                                 padding: const EdgeInsets.only(bottom: 6),

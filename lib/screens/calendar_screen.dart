@@ -29,6 +29,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   final _carbCtrl = TextEditingController();
 
   CalendarViewMode _viewMode = CalendarViewMode.month;
+  String _filterMode = 'all'; // 'all' | 'event' | 'task' | 'urgent'
   late DateTime _selectedDate;
   Map<String, List<CalendarTask>> _tasksByDate = {};
   Map<String, SleepLevel> _sleepYear = {};
@@ -127,7 +128,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final noteCtrl = TextEditingController();
     final startCtrl = TextEditingController(text: '10:00');
     final endCtrl = TextEditingController(text: '11:00');
+    final labelCtrl = TextEditingController();
     bool allDay = false;
+    int priority = 2;
+    String recurrence = 'none';
     var chosen = _eventColors[1];
 
     final ok = await showDialog<bool>(
@@ -137,7 +141,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           backgroundColor: c.surface,
           title: Text('Новое событие (${_selectedDate.day} ${_monthsGen[_selectedDate.month - 1]})', style: TextStyle(color: c.ink, fontSize: 16.5)),
           content: SizedBox(
-            width: 390,
+            width: 420,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -158,6 +162,30 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       );
                     }).toList(),
                   ),
+                  const SizedBox(height: 10),
+                  Text('Приоритет (Todoist):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.muted)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    children: [(1, 'Низкий'), (2, 'Средний'), (3, 'Высокий'), (4, 'Срочный')].map((p) {
+                      return ChoiceChip(
+                        label: Text(p.$2, style: const TextStyle(fontSize: 11.5)),
+                        selected: priority == p.$1,
+                        onSelected: (_) => setS(() => priority = p.$1),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    children: [('none', 'Без повтора'), ('daily', 'Каждый день'), ('weekly', 'Каждую нед.'), ('monthly', 'Каждый мес.')].map((r) {
+                      return ChoiceChip(
+                        label: Text(r.$2, style: const TextStyle(fontSize: 11.5)),
+                        selected: recurrence == r.$1,
+                        onSelected: (_) => setS(() => recurrence = r.$1),
+                      );
+                    }).toList(),
+                  ),
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -171,6 +199,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       const SizedBox(width: 10),
                       Expanded(child: TextField(controller: endCtrl, decoration: const InputDecoration(labelText: 'Конец (ЧЧ:ММ)'))),
                     ]),
+                  const SizedBox(height: 10),
+                  TextField(controller: labelCtrl, decoration: const InputDecoration(labelText: 'Метка / категория (напр. Учёба, Встреча)')),
                   const SizedBox(height: 10),
                   TextField(controller: noteCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Заметка (необязательно)')),
                 ],
@@ -194,6 +224,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
         endTime: allDay ? '' : endCtrl.text.trim(),
         eventType: chosen.type,
         colorValue: chosen.value,
+        priority: priority,
+        recurrence: recurrence,
+        label: labelCtrl.text.trim(),
       ));
       await _selectDay(_selectedDate);
     }
@@ -216,7 +249,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final c = PlannerColors.of(context);
     final selKey = _keyOf(_selectedDate);
     final nowKey = _keyOf(DateTime.now());
-    final selectedTasks = _tasksByDate[selKey] ?? [];
+    final rawDayTasks = _tasksByDate[selKey] ?? [];
+    final selectedTasks = rawDayTasks.where((t) {
+      if (_filterMode == 'event') return t.eventType == 'event' || t.isTimed;
+      if (_filterMode == 'task') return t.eventType == 'task';
+      if (_filterMode == 'urgent') return t.priority >= 3;
+      return true;
+    }).toList();
     final narrow = MediaQuery.of(context).size.width < 980;
 
     final leftCalendarCard = Container(
@@ -444,15 +483,34 @@ class _CalendarScreenState extends State<CalendarScreen> {
               children: [
                 TalmoPageHeader(
                   title: 'Календарь',
-                  subtitle: 'Задачи, мероприятия со временем, цветные категории и совместимость с Google Calendar (.ics)',
+                  subtitle: 'Задачи, мероприятия со временем, приоритеты Todoist, повторы и экспорт .ics',
                   infoButton: const InfoIconButton(
                     title: 'Календарь и мероприятия',
-                    summary: 'Планировщик в духе Google Calendar и Notion: добавляйте задачи или события со временем, меткой цвета и заметками.',
+                    summary: 'Планировщик в духе Google Calendar и Todoist: добавляйте задачи или события со временем, приоритетом, меткой и повторением.',
                     howToUse: [
-                      'Переключайте вид «День / Неделя / Месяц».',
-                      'Нажмите «Событие» в правой панели, чтобы задать время начала/окончания и категорию (Мероприятие, Тренировка, Дедлайн).',
-                      'Для синхронизации с Google Calendar используйте «Экспорт / Импорт .ics» в Настройках — это работает офлайн и безопасно.',
+                      'Нажмите «+ Мероприятие» вверху или в правой панели, чтобы задать время, категорию, приоритет и повтор.',
+                      'Переключайте вид «День / Неделя / Месяц» и фильтруйте задачи по типу и срочности.',
+                      'Для переноса из Google Calendar используйте «Экспорт / Импорт .ics» в Настройках.',
                     ],
+                  ),
+                  trailing: FilledButton.icon(
+                    onPressed: _openAddEventDialog,
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('Добавить мероприятие'),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [('all', 'Все'), ('event', 'Мероприятия'), ('task', 'Задачи'), ('urgent', 'Важные / Срочные')].map((f) {
+                      return ChoiceChip(
+                        label: Text(f.$2, style: const TextStyle(fontSize: 12)),
+                        selected: _filterMode == f.$1,
+                        onSelected: (_) => setState(() => _filterMode = f.$1),
+                      );
+                    }).toList(),
                   ),
                 ),
                 narrow

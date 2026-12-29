@@ -349,6 +349,32 @@ class NotificationService {
     }
   }
 
+  /// Read-only check: returns false if Windows system notifications are globally disabled (`ToastEnabled = 0`).
+  Future<bool> isWindowsToastGloballyEnabled() async {
+    if (!Platform.isWindows) return true;
+    try {
+      final res = await Process.run('reg', [
+        'query',
+        r'HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications',
+        '/v',
+        'ToastEnabled',
+      ]);
+      if (res.exitCode != 0) return true;
+      final out = res.stdout.toString();
+      if (out.contains('0x0')) return false;
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> openWindowsNotificationSettings() async {
+    if (!Platform.isWindows) return;
+    try {
+      await Process.run('cmd', ['/c', 'start', 'ms-settings:notifications']);
+    } catch (_) {}
+  }
+
   /// Sends an immediate notification and returns a human-readable diagnostic status.
   Future<String> sendTestMotivation() async {
     await init();

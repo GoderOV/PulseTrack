@@ -49,11 +49,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   UserProfileSettings _profile = const UserProfileSettings();
   bool _onlineFoods = false;
   bool _hasPin = false;
+  bool _windowsToastOk = true;
   String? _testStatus;
 
   final _fatSecretIdCtrl = TextEditingController();
   final _fatSecretSecretCtrl = TextEditingController();
   final _waterCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _stepsCtrl = TextEditingController();
   bool _loading = true;
 
   @override
@@ -67,6 +70,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _fatSecretIdCtrl.dispose();
     _fatSecretSecretCtrl.dispose();
     _waterCtrl.dispose();
+    _nameCtrl.dispose();
+    _stepsCtrl.dispose();
     super.dispose();
   }
 
@@ -75,6 +80,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final prof = await UserProfileSettings.load();
     final off = await NutritionService.instance.isOnlineLookupEnabled();
     final hasPin = await PinService.hasPin();
+    final winToast = await NotificationService.instance.isWindowsToastGloballyEnabled();
     final fsId = await SecureKeysService.instance.read(SecureKeysService.keyFatSecretId);
     final fsSec = await SecureKeysService.instance.read(SecureKeysService.keyFatSecretSecret);
     if (!mounted) return;
@@ -82,8 +88,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _notifCfg = cfg;
       _profile = prof;
       _waterCtrl.text = prof.waterGoalMl.toString();
+      _stepsCtrl.text = prof.stepsGoal.toString();
+      _nameCtrl.text = prof.displayName;
       _onlineFoods = off;
       _hasPin = hasPin;
+      _windowsToastOk = winToast;
       _fatSecretIdCtrl.text = fsId ?? '';
       _fatSecretSecretCtrl.text = fsSec ?? '';
       _loading = false;
@@ -173,6 +182,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (!_windowsToastOk)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(color: c.badSoft, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.bad.withValues(alpha: 0.45))),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('В самой Windows сейчас отключены всплывающие уведомления (ToastEnabled = 0).', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.bad)),
+                              const SizedBox(height: 6),
+                              OutlinedButton.icon(
+                                onPressed: () => NotificationService.instance.openWindowsNotificationSettings(),
+                                icon: const Icon(Icons.open_in_new, size: 15),
+                                label: const Text('Открыть параметры уведомлений Windows'),
+                              ),
+                            ],
+                          ),
+                        ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text('Включить локальные уведомления', style: TextStyle(color: c.ink, fontWeight: FontWeight.w600)),
@@ -289,30 +317,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onChanged: widget.onScaleChange,
                       ),
                       const SizedBox(height: 8),
-                      Row(
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('Боковая панель вместо верхнего меню (Desktop)', style: TextStyle(color: c.ink, fontWeight: FontWeight.w600)),
+                        subtitle: Text('Сворачиваемый левый сайдбар из жидкого стекла', style: TextStyle(color: c.muted, fontSize: 12)),
+                        value: _profile.useSidebarNav,
+                        onChanged: (v) async {
+                          final next = _profile.copyWith(useSidebarNav: v);
+                          await next.save();
+                          setState(() => _profile = next);
+                          widget.onProfileUpdated();
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           SizedBox(
-                            width: 170,
-                            child: TextField(controller: _waterCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Цель воды (мл/день)', isDense: true)),
+                            width: 190,
+                            child: TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Ваше имя', isDense: true)),
                           ),
-                          const SizedBox(width: 10),
+                          SizedBox(
+                            width: 160,
+                            child: TextField(controller: _waterCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Цель воды (мл)', isDense: true)),
+                          ),
+                          SizedBox(
+                            width: 160,
+                            child: TextField(controller: _stepsCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Цель шагов', isDense: true)),
+                          ),
                           FilledButton(
                             onPressed: () async {
                               final w = (int.tryParse(_waterCtrl.text.trim()) ?? 2500).clamp(500, 8000);
-                              final next = UserProfileSettings(
-                                sex: _profile.sex,
-                                age: _profile.age,
-                                activity: _profile.activity,
-                                goal: _profile.goal,
-                                waterGoalMl: w,
-                                sleepGoalHours: _profile.sleepGoalHours,
-                              );
+                              final st = (int.tryParse(_stepsCtrl.text.trim()) ?? 10000).clamp(1000, 50000);
+                              final next = _profile.copyWith(displayName: _nameCtrl.text.trim(), waterGoalMl: w, stepsGoal: st);
                               await next.save();
                               setState(() => _profile = next);
                               widget.onProfileUpdated();
-                              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Цель воды сохранена: $w мл')));
+                              if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Личные цели сохранены!')));
                             },
-                            child: const Text('Сохранить цель'),
+                            child: const Text('Сохранить профиль'),
                           ),
                         ],
                       ),

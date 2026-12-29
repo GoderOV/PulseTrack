@@ -3,6 +3,7 @@ import '../data/db_helper.dart';
 import '../models/models.dart';
 import '../services/health_calculator.dart';
 import '../theme/app_theme.dart';
+import '../widgets/glass_ui.dart';
 import '../widgets/info_button.dart';
 import '../widgets/liquid_widgets.dart';
 import '../widgets/talmo_ui.dart';
@@ -39,15 +40,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _loading = true;
 
   DateTime _selectedDay = DateTime.now();
+  UserProfileSettings _profile = const UserProfileSettings();
   List<Habit> _habits = [];
   Map<String, Set<int>> _habitLogs = {};
   Map<String, SleepLevel> _sleepYear = {};
   List<WorkoutEntry> _workoutsYear = [];
   List<CalendarTask> _dayTasks = [];
   int _waterMl = 0;
-  int _waterGoal = 2500;
+  int _stepsToday = 0;
+  double _sleepDialHours = 7.5;
   NutritionLog? _dayNutrition;
   int _targetKcal = 2400;
+  int _celebrationTrigger = 0;
 
   static const _weekdaysShort = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
   static const _weekdaysFull = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
@@ -73,6 +77,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   String _keyOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+  SleepLevel _hoursToLevel(double h) {
+    if (h < 6.0) return SleepLevel.red;
+    if (h < 7.0) return SleepLevel.yellow;
+    if (h < 8.0) return SleepLevel.lime;
+    return SleepLevel.green;
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     final selKey = _keyOf(_selectedDay);
@@ -82,6 +93,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final sleepYear = await _db.getSleepForYear(_selectedDay.year);
     final workoutsYear = await _db.getWorkouts(year: _selectedDay.year);
     final water = await _db.getWaterForDate(selKey);
+    final steps = await _db.getStepsForDate(selKey);
     final tasks = await _db.getTasksForDate(selKey);
     final nutr = await _db.getNutritionForDate(selKey);
     final metrics = await _db.getBodyMetrics();
@@ -99,12 +111,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (!mounted) return;
     setState(() {
+      _profile = profile;
       _habits = habits;
       _habitLogs = habitLogs;
       _sleepYear = sleepYear;
+      _sleepDialHours = sleepYear[selKey]?.estimatedHours ?? 7.5;
       _workoutsYear = workoutsYear;
       _waterMl = water;
-      _waterGoal = profile.waterGoalMl;
+      _stepsToday = steps;
       _dayTasks = tasks;
       _dayNutrition = nutr;
       _targetKcal = kcalGoal;
@@ -127,6 +141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         set.remove(habitId);
       } else {
         set.add(habitId);
+        if (_habits.isNotEmpty && set.length == _habits.length) _celebrationTrigger++;
       }
     });
   }
@@ -146,10 +161,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() => _waterMl = safe);
   }
 
-  Future<void> _setSleepQuick(SleepLevel level) async {
+  Future<void> _setSteps(int next) async {
+    final safe = next.clamp(0, 100000);
+    await _db.setStepsForDate(_keyOf(_selectedDay), safe);
+    setState(() => _stepsToday = safe);
+  }
+
+  Future<void> _saveSleepDial(double hours) async {
+    final lvl = _hoursToLevel(hours);
     final key = _keyOf(_selectedDay);
-    await _db.setSleepDay(key, level);
-    setState(() => _sleepYear[key] = level);
+    await _db.setSleepDay(key, lvl);
+    setState(() {
+      _sleepDialHours = hours;
+      _sleepYear[key] = lvl;
+    });
   }
 
   @override
@@ -166,11 +191,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final taskPct = _dayTasks.isEmpty ? 0.0 : (tasksDone / _dayTasks.length);
     final sleepLvl = _sleepYear[selKey];
     final sleepPct = sleepLvl != null ? (sleepLvl.estimatedHours / 8.0).clamp(0.0, 1.0) : 0.0;
-    final waterPct = (_waterMl / _waterGoal).clamp(0.0, 1.0);
+    final waterPct = (_waterMl / _profile.waterGoalMl).clamp(0.0, 1.0);
+    final stepsPct = (_stepsToday / _profile.stepsGoal).clamp(0.0, 1.0);
     final kcalToday = _dayNutrition?.calories ?? 0;
     final kcalPct = _targetKcal > 0 ? (kcalToday / _targetKcal).clamp(0.0, 1.0) : 0.0;
     final dayWorkouts = _workoutsYear.where((w) => w.date == selKey).toList();
-    final overallPct = ((dayHabitPct + taskPct + waterPct + (sleepLvl != null ? 1.0 : 0.0)) / 4 * 100).round();
+    final overallPct = ((dayHabitPct + taskPct + waterPct + stepsPct + (sleepLvl != null ? 1.0 : 0.0)) / 5 * 100).round();
 
     final avgSleep = _sleepYear.isEmpty
         ? '—'
@@ -190,20 +216,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final monday = _selectedDay.subtract(Duration(days: (_selectedDay.weekday - 1) % 7));
     final weekDays = List.generate(7, (i) => monday.add(Duration(days: i)));
 
-    // Compact flex KPI row (never stretched into huge empty squares!)
+    final greeting = _profile.displayName.isNotEmpty ? 'Привет, ${_profile.displayName}' : 'Сегодня';
+
     final kpis = narrow
         ? Column(
             children: [
               Row(children: [
                 Expanded(child: TalmoKpiCard(inverted: true, icon: Icons.bolt_rounded, label: 'Прогресс дня', value: '$overallPct%', numericTarget: overallPct.toDouble(), numericSuffix: '%', delta: '$dayHabitDone/${_habits.length} привычек', deltaPositive: overallPct >= 50)),
                 const SizedBox(width: 12),
-                Expanded(child: TalmoKpiCard(icon: Icons.bedtime_outlined, label: 'Средний сон', value: avgSleep, delta: '${_sleepYear.length} дн. в ${_selectedDay.year}', deltaPositive: _sleepYear.isNotEmpty, onTap: widget.onNavigateToSleep)),
+                Expanded(child: TalmoKpiCard(icon: Icons.bedtime_outlined, label: 'Средний сон', value: avgSleep, delta: '${_sleepYear.length} дн.', deltaPositive: _sleepYear.isNotEmpty, onTap: widget.onNavigateToSleep)),
               ]),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: TalmoKpiCard(icon: Icons.water_drop_outlined, label: 'Вода сегодня', value: '$_waterMl мл', delta: 'цель $_waterGoal мл', deltaPositive: _waterMl >= _waterGoal)),
+                Expanded(child: TalmoKpiCard(icon: Icons.water_drop_outlined, label: 'Вода сегодня', value: '$_waterMl мл', delta: 'цель ${_profile.waterGoalMl}', deltaPositive: _waterMl >= _profile.waterGoalMl)),
                 const SizedBox(width: 12),
-                Expanded(child: TalmoKpiCard(icon: Icons.local_fire_department_outlined, label: 'Калории', value: '$kcalToday', delta: 'цель $_targetKcal ккал', deltaPositive: kcalToday > 0, onTap: widget.onNavigateToNutrition)),
+                Expanded(child: TalmoKpiCard(icon: Icons.local_fire_department_outlined, label: 'Калории', value: '$kcalToday', delta: 'цель $_targetKcal', deltaPositive: kcalToday > 0, onTap: widget.onNavigateToNutrition)),
               ]),
             ],
           )
@@ -213,74 +240,81 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 14),
               Expanded(child: TalmoKpiCard(icon: Icons.bedtime_outlined, label: 'Средний сон (${_selectedDay.year})', value: avgSleep, delta: '${_sleepYear.length} дн. отмечено', deltaPositive: _sleepYear.isNotEmpty, onTap: widget.onNavigateToSleep)),
               const SizedBox(width: 14),
-              Expanded(child: TalmoKpiCard(icon: Icons.water_drop_outlined, label: 'Вода сегодня', value: '$_waterMl мл', delta: '${(waterPct * 100).round()}% из $_waterGoal мл', deltaPositive: _waterMl >= _waterGoal)),
+              Expanded(child: TalmoKpiCard(icon: Icons.water_drop_outlined, label: 'Вода сегодня', value: '$_waterMl мл', delta: '${(waterPct * 100).round()}% из ${_profile.waterGoalMl}', deltaPositive: _waterMl >= _profile.waterGoalMl)),
               const SizedBox(width: 14),
               Expanded(child: TalmoKpiCard(icon: Icons.fitness_center, label: 'Спорт (${_selectedDay.year})', value: '${_workoutsYear.length} тр.', delta: totalPushups > 0 ? '$totalPushups отжим.' : '${totalTonnage.toStringAsFixed(0)} кг', deltaPositive: _workoutsYear.isNotEmpty, onTap: widget.onNavigateToWorkouts)),
             ],
           );
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(narrow ? 14 : 26, 12, narrow ? 14 : 26, 36),
+      padding: EdgeInsets.fromLTRB(narrow ? 14 : 26, 10, narrow ? 14 : 26, 36),
       children: [
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1440),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                TalmoPageHeader(
-                  title: 'Сегодня',
-                  subtitle: '${_weekdaysFull[(_selectedDay.weekday - 1) % 7]}, ${_selectedDay.day} ${_monthsGen[_selectedDay.month - 1]} ${_selectedDay.year} · личная сводка дня',
-                  infoButton: const InfoIconButton(
-                    title: 'Экран «Сегодня»',
-                    summary: 'Центр управления вашим днём: быстрая отметка привычек, задач, воды, сна и обзор активности.',
-                    howToUse: [
-                      'Выберите любой день недели в верхней ленте, чтобы посмотреть или отметить его данные.',
-                      'Добавляйте воду кнопками +250 / +500 мл — цель меняется в Настройках.',
-                      'Нажмите на карточку KPI (Сон, Спорт, Калории), чтобы сразу перейти в нужный раздел.',
-                    ],
-                  ),
-                  trailing: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-                    decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(99), border: Border.all(color: c.border), boxShadow: c.shadow),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(width: 8, height: 8, decoration: BoxDecoration(color: c.good, shape: BoxShape.circle)),
-                        const SizedBox(width: 8),
-                        Text('Локально · SQLite', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.ink)),
-                      ],
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TalmoPageHeader(
+                      title: greeting,
+                      subtitle: '${_weekdaysFull[(_selectedDay.weekday - 1) % 7]}, ${_selectedDay.day} ${_monthsGen[_selectedDay.month - 1]} ${_selectedDay.year} · всё под рукой',
+                      infoButton: const InfoIconButton(
+                        title: 'Экран «Сегодня»',
+                        summary: 'Главный дашборд в стиле Liquid Glass: приветствие, живые часы, лента недели, быстрые задачи, стакан воды, круговой циферблат сна и кольцо шагов.',
+                        howToUse: [
+                          'На главном экране показаны топ-6 привычек, чтобы карточка оставалась компактной — все остальные доступны по кнопке «Все привычки →».',
+                          'Двигайте ползунок на циферблате сна, чтобы сразу записать ночь в годовую сетку 365.',
+                          'Имя для приветствия можно задать в Настройках.',
+                        ],
+                      ),
+                      trailing: const LiveClockBadge(),
                     ),
-                  ),
+
+                    StaggerReveal(child: kpis),
+                    const SizedBox(height: 16),
+
+                    // Balanced Bento Row: Left (7) Top Habits & Tasks | Right (5) Water + Sleep Dial + Steps Ring
+                    narrow
+                        ? Column(children: [
+                            StaggerReveal(delayMs: 60, child: _todayPlanCard(c, weekDays, selKey)),
+                            const SizedBox(height: 16),
+                            StaggerReveal(delayMs: 120, child: _darkSpotlightCard(c, waterPct, kcalToday, kcalPct)),
+                            const SizedBox(height: 16),
+                            StaggerReveal(delayMs: 160, child: _stepsGlassCard(c)),
+                          ])
+                        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Expanded(flex: 7, child: StaggerReveal(delayMs: 60, child: _todayPlanCard(c, weekDays, selKey))),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                children: [
+                                  StaggerReveal(delayMs: 120, child: _darkSpotlightCard(c, waterPct, kcalToday, kcalPct)),
+                                  const SizedBox(height: 16),
+                                  StaggerReveal(delayMs: 160, child: _stepsGlassCard(c)),
+                                ],
+                              ),
+                            ),
+                          ]),
+                    const SizedBox(height: 16),
+
+                    narrow
+                        ? Column(children: [
+                            StaggerReveal(delayMs: 200, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct)),
+                            const SizedBox(height: 16),
+                            StaggerReveal(delayMs: 240, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs)),
+                          ])
+                        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Expanded(flex: 7, child: StaggerReveal(delayMs: 200, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct, stepsPct))),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 5, child: StaggerReveal(delayMs: 240, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs))),
+                          ]),
+                  ],
                 ),
-
-                StaggerReveal(child: kpis),
-                const SizedBox(height: 16),
-
-                narrow
-                    ? Column(children: [
-                        StaggerReveal(delayMs: 60, child: _todayPlanCard(c, weekDays, selKey)),
-                        const SizedBox(height: 16),
-                        StaggerReveal(delayMs: 120, child: _darkSpotlightCard(c, sleepLvl, waterPct, kcalToday, kcalPct)),
-                      ])
-                    : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(flex: 8, child: StaggerReveal(delayMs: 60, child: _todayPlanCard(c, weekDays, selKey))),
-                        const SizedBox(width: 16),
-                        Expanded(flex: 4, child: StaggerReveal(delayMs: 120, child: _darkSpotlightCard(c, sleepLvl, waterPct, kcalToday, kcalPct))),
-                      ]),
-                const SizedBox(height: 16),
-
-                narrow
-                    ? Column(children: [
-                        StaggerReveal(delayMs: 160, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct)),
-                        const SizedBox(height: 16),
-                        StaggerReveal(delayMs: 200, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs)),
-                      ])
-                    : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(flex: 7, child: StaggerReveal(delayMs: 160, child: _progressSpheresCard(c, dayHabitPct, taskPct, waterPct, sleepPct, kcalPct))),
-                        const SizedBox(width: 16),
-                        Expanded(flex: 5, child: StaggerReveal(delayMs: 200, child: _sportActivityCard(c, dayWorkouts, chest, core, arms, legs))),
-                      ]),
+                // Subtle celebration burst when completing all today's habits/tasks
+                Positioned(top: 120, right: 80, child: CelebrationBurst(trigger: _celebrationTrigger)),
               ],
             ),
           ),
@@ -290,8 +324,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _todayPlanCard(PlannerColors c, List<DateTime> weekDays, String selKey) {
-    return Container(
-      decoration: c.card(radius: 24),
+    final visibleHabits = _habits.take(6).toList();
+    final hasMore = _habits.length > 6;
+
+    return GlassCard(
+      radius: 24,
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,13 +347,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     margin: const EdgeInsets.symmetric(horizontal: 2.5),
                     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
                     decoration: BoxDecoration(
-                      color: selected ? c.pillBg : c.raised,
+                      color: selected ? c.pillBg : c.raised.withValues(alpha: 0.72),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: selected ? c.pillBg : c.border),
                     ),
                     child: Column(
                       children: [
-                        Text(_weekdaysShort[(dt.weekday - 1) % 7], style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: selected ? c.pillFg.withOpacity(0.75) : c.muted)),
+                        Text(_weekdaysShort[(dt.weekday - 1) % 7], style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: selected ? c.pillFg.withValues(alpha: 0.75) : c.muted)),
                         const SizedBox(height: 2),
                         Text('${dt.day}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: selected ? c.pillFg : c.ink)),
                         const SizedBox(height: 6),
@@ -325,7 +362,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           child: LinearProgressIndicator(
                             value: pct,
                             minHeight: 3.5,
-                            backgroundColor: selected ? c.pillFg.withOpacity(0.22) : c.well,
+                            backgroundColor: selected ? c.pillFg.withValues(alpha: 0.22) : c.well,
                             color: selected ? c.pillFg : c.good,
                           ),
                         ),
@@ -336,12 +373,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
               );
             }).toList(),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           Row(
             children: [
-              Text('Привычки и дела', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: c.ink)),
+              Text('Фокус дня', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: c.ink)),
               const Spacer(),
-              TextButton(onPressed: widget.onNavigateToHabits, child: const Text('Сетка 365 →')),
+              TextButton(onPressed: widget.onNavigateToHabits, child: Text(hasMore ? 'Все (${_habits.length}) →' : 'Сетка 365 →')),
               TextButton(onPressed: widget.onNavigateToCalendar, child: const Text('Календарь →')),
             ],
           ),
@@ -351,7 +388,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: TextField(
                   controller: _quickTaskCtrl,
                   onSubmitted: (_) => _addQuickTask(),
-                  decoration: const InputDecoration(hintText: 'Быстро добавить задачу на выбранный день...', isDense: true),
+                  decoration: const InputDecoration(hintText: 'Добавить задачу на сегодня...', isDense: true),
                 ),
               ),
               const SizedBox(width: 8),
@@ -359,12 +396,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (_habits.isEmpty && _dayTasks.isEmpty)
+          if (visibleHabits.isEmpty && _dayTasks.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text('Добавьте привычки или первую задачу на день.', style: TextStyle(color: c.muted, fontSize: 13)),
+              child: Text('На сегодня пока пусто — добавьте задачу или привычку.', style: TextStyle(color: c.muted, fontSize: 13)),
             ),
-          ..._habits.map((h) {
+          ...visibleHabits.map((h) {
             final done = _habitLogs[selKey]?.contains(h.id) ?? false;
             return InkWell(
               onTap: () => _toggleHabit(h.id!),
@@ -372,11 +409,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: BoxDecoration(
-                  color: done ? c.goodSoft : c.row,
+                  color: done ? c.goodSoft : c.row.withValues(alpha: 0.72),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: done ? c.good.withOpacity(0.45) : Colors.transparent),
+                  border: Border.all(color: done ? c.good.withValues(alpha: 0.45) : Colors.transparent),
                 ),
                 child: Row(
                   children: [
@@ -394,26 +431,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Expanded(
                       child: Text(
                         h.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 13.2, fontWeight: FontWeight.w500, decoration: done ? TextDecoration.lineThrough : null, color: done ? c.muted : c.ink),
                       ),
                     ),
-                    Text(h.category, style: TextStyle(fontSize: 11.5, color: c.muted)),
+                    Text(h.category, style: TextStyle(fontSize: 11.2, color: c.muted)),
                   ],
                 ),
               ),
             );
           }),
-          ..._dayTasks.map((t) => InkWell(
+          ..._dayTasks.take(5).map((t) => InkWell(
                 onTap: () async {
                   await _db.toggleCalendarTask(t.id!, !t.isDone);
+                  if (!t.isDone && _dayTasks.where((x) => !x.isDone).length == 1) {
+                    setState(() => _celebrationTrigger++);
+                  }
                   final tasks = await _db.getTasksForDate(selKey);
                   setState(() => _dayTasks = tasks);
                 },
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   margin: const EdgeInsets.only(bottom: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.border)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(color: c.raised.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(12), border: Border.all(color: c.border)),
                   child: Row(
                     children: [
                       Container(
@@ -432,7 +474,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         const SizedBox(width: 7),
                       ],
                       Expanded(
-                        child: Text(t.title, style: TextStyle(fontSize: 13.2, decoration: t.isDone ? TextDecoration.lineThrough : null, color: t.isDone ? c.muted : c.ink)),
+                        child: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.2, decoration: t.isDone ? TextDecoration.lineThrough : null, color: t.isDone ? c.muted : c.ink)),
                       ),
                       Text(t.isTimed ? 'Событие' : 'Задача', style: TextStyle(fontSize: 11, color: c.muted)),
                     ],
@@ -444,60 +486,60 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _darkSpotlightCard(PlannerColors c, SleepLevel? sleepLvl, double waterPct, int kcalToday, double kcalPct) {
-    return Container(
-      decoration: c.card(inverted: true, radius: 24),
+  Widget _darkSpotlightCard(PlannerColors c, double waterPct, int kcalToday, double kcalPct) {
+    return GlassCard(
+      inverted: true,
+      radius: 24,
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text('БАЛАНС ДНЯ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: c.inkCardMuted)),
+              Text('БАЛАНС ДНЯ', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: c.inkCardMuted)),
               const Spacer(),
               const InfoIconButton(
                 inverted: true,
                 size: 20,
                 title: 'Баланс дня (вода, сон, ккал)',
-                summary: 'Быстрая панель контроля главных показателей восстановления.',
+                summary: 'Живой стакан воды, интерактивный циферблат сна с ползунком и полоса питания.',
                 howToUse: [
-                  'Нажимайте +250 или +500 мл каждый раз, когда выпиваете воду.',
-                  'Выберите цвет сна, чтобы сразу отметить ночь в годовой таблице 365 дней.',
-                  'Нажмите «Дневник питания», чтобы автоматически посчитать КБЖУ по продуктам.',
+                  'Нажимайте +250 или +500 мл при каждом стакане воды.',
+                  'Перетащите ползунок на циферблате сна — цвет и запись в сетке 365 обновятся автоматически.',
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Row(
             children: [
-              LiquidWaterGlass(progress: waterPct, width: 68, height: 100, waterColor: const Color(0xFF5FA2E3), glassBorderColor: c.inkCardMuted),
-              const SizedBox(width: 16),
+              LiquidWaterGlass(progress: waterPct, width: 64, height: 92, waterColor: const Color(0xFF5FA2E3), glassBorderColor: c.inkCardMuted),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('$_waterMl мл', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: c.inkCardText)),
-                    Text('из $_waterGoal мл (${(waterPct * 100).round()}%)', style: TextStyle(fontSize: 12, color: c.inkCardMuted)),
-                    const SizedBox(height: 10),
+                    Text('$_waterMl мл', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: c.inkCardText)),
+                    Text('из ${_profile.waterGoalMl} мл (${(waterPct * 100).round()}%)', style: TextStyle(fontSize: 12, color: c.inkCardMuted)),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
                         ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: c.inkCardFill, foregroundColor: c.inkCard, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), minimumSize: Size.zero),
+                          style: ElevatedButton.styleFrom(backgroundColor: c.inkCardFill, foregroundColor: c.inkCard, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)), padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6), minimumSize: Size.zero),
                           onPressed: () => _setWater(_waterMl + 250),
-                          child: const Text('+250', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                          child: const Text('+250', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5)),
                         ),
                         ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: c.inkCardTrack, foregroundColor: c.inkCardText, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)), padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7), minimumSize: Size.zero),
+                          style: ElevatedButton.styleFrom(backgroundColor: c.inkCardTrack, foregroundColor: c.inkCardText, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), minimumSize: Size.zero),
                           onPressed: () => _setWater(_waterMl + 500),
-                          child: const Text('+500', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                          child: const Text('+500', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5)),
                         ),
                         OutlinedButton(
-                          style: OutlinedButton.styleFrom(foregroundColor: c.inkCardMuted, side: BorderSide(color: c.inkCardTrack), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), minimumSize: Size.zero),
+                          style: OutlinedButton.styleFrom(foregroundColor: c.inkCardMuted, side: BorderSide(color: c.inkCardTrack), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6), minimumSize: Size.zero),
                           onPressed: () => _setWater(_waterMl - 250),
-                          child: const Text('-250', style: TextStyle(fontSize: 12)),
+                          child: const Text('-250', style: TextStyle(fontSize: 11.5)),
                         ),
                       ],
                     ),
@@ -506,39 +548,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ],
           ),
-          Divider(height: 28, color: c.inkCardTrack),
-          Text('СОН ЗА ДЕНЬ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: c.inkCardMuted)),
-          const SizedBox(height: 6),
-          Text(sleepLvl?.subtitle ?? 'Ещё не отмечен', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.inkCardText)),
-          const SizedBox(height: 9),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: SleepLevel.values.map((lvl) {
-              final active = sleepLvl == lvl;
-              return InkWell(
-                onTap: () => _setSleepQuick(lvl),
-                borderRadius: BorderRadius.circular(99),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: active ? lvl.color.withOpacity(0.28) : c.inkCardTrack.withOpacity(0.55),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: active ? lvl.color : Colors.transparent),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(width: 7, height: 7, decoration: BoxDecoration(color: lvl.color, shape: BoxShape.circle)),
-                      const SizedBox(width: 5),
-                      Text(lvl.title, style: TextStyle(fontSize: 11, color: c.inkCardText, fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
+          Divider(height: 24, color: c.inkCardTrack),
+          InteractiveSleepDial(
+            hours: _sleepDialHours,
+            onChanged: (v) => setState(() => _sleepDialHours = v),
+            onChangeEnd: _saveSleepDial,
           ),
-          Divider(height: 28, color: c.inkCardTrack),
+          Divider(height: 20, color: c.inkCardTrack),
           AnimatedProgressBar(
             label: 'Питание за день',
             progress: kcalPct,
@@ -561,29 +577,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _progressSpheresCard(PlannerColors c, double habitPct, double taskPct, double waterPct, double sleepPct, double kcalPct) {
-    return Container(
-      decoration: c.card(radius: 24),
+  Widget _stepsGlassCard(PlannerColors c) {
+    return GlassCard(
+      radius: 24,
+      padding: const EdgeInsets.all(18),
+      child: StepsProgressRing(
+        steps: _stepsToday,
+        goal: _profile.stepsGoal,
+        onUpdateSteps: _setSteps,
+      ),
+    );
+  }
+
+  Widget _progressSpheresCard(PlannerColors c, double habitPct, double taskPct, double waterPct, double sleepPct, double kcalPct, double stepsPct) {
+    return GlassCard(
+      radius: 24,
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text('Прогресс по сферам', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: c.ink)),
+              Text('Прогресс по сферам', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: c.ink)),
               const Spacer(),
-              Text('Наглядные индикаторы дня', style: TextStyle(fontSize: 11.5, color: c.muted)),
+              Text('Индикаторы дня', style: TextStyle(fontSize: 11.5, color: c.muted)),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           AnimatedProgressBar(label: 'Привычки', progress: habitPct, color: c.good),
-          const SizedBox(height: 13),
+          const SizedBox(height: 11),
           AnimatedProgressBar(label: 'Задачи и события', progress: taskPct, color: c.ink),
-          const SizedBox(height: 13),
+          const SizedBox(height: 11),
           AnimatedProgressBar(label: 'Водный баланс', progress: waterPct, color: const Color(0xFF4A8FE7)),
-          const SizedBox(height: 13),
+          const SizedBox(height: 11),
+          AnimatedProgressBar(label: 'Шаги', progress: stepsPct, color: const Color(0xFF6366F1)),
+          const SizedBox(height: 11),
           AnimatedProgressBar(label: 'Качество сна', progress: sleepPct, color: const Color(0xFF65A30D)),
-          const SizedBox(height: 13),
+          const SizedBox(height: 11),
           AnimatedProgressBar(label: 'Питание (КБЖУ к цели)', progress: kcalPct, color: const Color(0xFFD99B26)),
         ],
       ),
@@ -591,27 +621,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _sportActivityCard(PlannerColors c, List<WorkoutEntry> dayWorkouts, double chest, double core, double arms, double legs) {
-    return Container(
-      decoration: c.card(radius: 24),
+    return GlassCard(
+      radius: 24,
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text('Активность мышц', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: c.ink)),
+              Text('Активность мышц', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: c.ink)),
               const Spacer(),
               OutlinedButton(onPressed: widget.onNavigateToWorkouts, child: const Text('Спорт →')),
             ],
           ),
           const SizedBox(height: 12),
           Center(
-            child: BodyMuscleHeatmap(chestScore: chest, coreScore: core, armsScore: arms, legsScore: legs, height: 152, showLegend: true),
+            child: BodyMuscleHeatmap(chestScore: chest, coreScore: core, armsScore: arms, legsScore: legs, height: 156, showLegend: true),
           ),
           const SizedBox(height: 10),
           Text(
             dayWorkouts.isEmpty
-                ? 'За сегодня тренировок нет · всего в ${_selectedDay.year}: ${_workoutsYear.length}'
+                ? 'Сегодня тренировок нет · всего в ${_selectedDay.year}: ${_workoutsYear.length}'
                 : 'Сегодня: ${dayWorkouts.map((w) => '${w.exercise} ${w.sets}×${w.reps}').join(', ')}',
             style: TextStyle(fontSize: 12, color: c.muted),
           ),

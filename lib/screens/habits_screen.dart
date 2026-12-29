@@ -21,6 +21,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
   final _hScrollCtrl = ScrollController();
 
   String _category = 'Здоровье';
+  List<String> _categories = ['Здоровье', 'Питание', 'Вода', 'Спорт', 'Режим', 'Рост'];
   String _viewType = 'cards'; // 'cards' | 'year' (GitHub 365 per habit!) | 'month'
   List<Habit> _habits = [];
   Map<String, Set<int>> _monthLogs = {};
@@ -65,15 +66,45 @@ class _HabitsScreenState extends State<HabitsScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final habits = await _db.getHabits();
+    final cats = await _db.getHabitCategories();
     final monthLogs = await _db.getHabitLogsForMonth(widget.year, widget.month);
     final yearLogs = await _db.getHabitLogsByHabitForYear(widget.year);
     if (!mounted) return;
     setState(() {
       _habits = habits;
+      _categories = cats;
+      if (!cats.contains(_category) && cats.isNotEmpty) _category = cats.first;
       _monthLogs = monthLogs;
       _yearLogsByHabit = yearLogs;
       _loading = false;
     });
+  }
+
+  Future<void> _openAddCategoryDialog() async {
+    final c = PlannerColors.of(context);
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Новая категория привычек', style: TextStyle(color: c.ink)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Название (напр. Учёба, Финансы)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Добавить')),
+        ],
+      ),
+    );
+    if (ok == true && ctrl.text.trim().isNotEmpty) {
+      final cat = ctrl.text.trim();
+      await _db.addHabitCategory(cat);
+      _category = cat;
+      await _load();
+    }
   }
 
   Future<void> _addHabit({String? presetName, String? presetCat}) async {
@@ -239,16 +270,22 @@ class _HabitsScreenState extends State<HabitsScreen> {
                         decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.border)),
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<String>(
-                            value: _category,
+                            value: _categories.contains(_category) ? _category : _categories.first,
                             dropdownColor: c.raised,
                             style: TextStyle(color: c.ink, fontSize: 13, fontWeight: FontWeight.w500),
-                            items: const ['Здоровье', 'Питание', 'Вода', 'Спорт', 'Режим', 'Рост']
-                                .map((cat) => DropdownMenuItem(value: cat, child: Text(cat)))
-                                .toList(),
+                            items: _categories.map((cat) => DropdownMenuItem(value: cat, child: Text(cat))).toList(),
                             onChanged: (v) {
                               if (v != null) setState(() => _category = v);
                             },
                           ),
+                        ),
+                      ),
+                      Tooltip(
+                        message: 'Добавить свою категорию',
+                        child: OutlinedButton.icon(
+                          onPressed: _openAddCategoryDialog,
+                          icon: const Icon(Icons.create_new_folder_outlined, size: 15),
+                          label: const Text('+ Категория'),
                         ),
                       ),
                       FilledButton.icon(onPressed: _addHabit, icon: const Icon(Icons.add, size: 17), label: const Text('Добавить')),

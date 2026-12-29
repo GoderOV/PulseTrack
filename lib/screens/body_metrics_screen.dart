@@ -19,7 +19,6 @@ class _BodyMetricsScreenState extends State<BodyMetricsScreen> {
   final _valueCtrl = TextEditingController();
   final _customNameCtrl = TextEditingController();
   final _customUnitCtrl = TextEditingController(text: 'см');
-  final _ageCtrl = TextEditingController(text: '20');
 
   static const _presetMetrics = <String, String>{
     'Вес': 'кг',
@@ -51,7 +50,6 @@ class _BodyMetricsScreenState extends State<BodyMetricsScreen> {
     _valueCtrl.dispose();
     _customNameCtrl.dispose();
     _customUnitCtrl.dispose();
-    _ageCtrl.dispose();
     super.dispose();
   }
 
@@ -63,9 +61,22 @@ class _BodyMetricsScreenState extends State<BodyMetricsScreen> {
     setState(() {
       _allEntries = list;
       _profile = prof;
-      _ageCtrl.text = prof.age.toString();
       _loading = false;
     });
+  }
+
+  Future<void> _pickBirthDate() async {
+    final initial = (_profile.birthDateIso != null ? DateTime.tryParse(_profile.birthDateIso!) : null) ?? DateTime(2005, 1, 1);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1925),
+      lastDate: DateTime.now().subtract(const Duration(days: 365 * 12)),
+    );
+    if (picked != null) {
+      final iso = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+      await _saveProfile(_profile.copyWith(birthDateIso: iso));
+    }
   }
 
   Future<void> _saveProfile(UserProfileSettings next) async {
@@ -383,24 +394,14 @@ class _BodyMetricsScreenState extends State<BodyMetricsScreen> {
                 sleepGoalHours: _profile.sleepGoalHours,
               )),
             ),
-            SizedBox(
-              width: 96,
-              child: TextField(
-                controller: _ageCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Возраст', isDense: true),
-                onSubmitted: (v) {
-                  final a = (int.tryParse(v) ?? 20).clamp(12, 100);
-                  _saveProfile(UserProfileSettings(
-                    sex: _profile.sex,
-                    age: a,
-                    activity: _profile.activity,
-                    goal: _profile.goal,
-                    waterGoalMl: _profile.waterGoalMl,
-                    sleepGoalHours: _profile.sleepGoalHours,
-                  ));
-                },
+            OutlinedButton.icon(
+              icon: const Icon(Icons.cake_outlined, size: 16),
+              label: Text(
+                _profile.birthDateIso != null
+                    ? 'ДР: ${_profile.birthDateIso} (${_profile.exactAge} л.)'
+                    : 'Указать дату рождения (${_profile.exactAge} л.)',
               ),
+              onPressed: _pickBirthDate,
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
